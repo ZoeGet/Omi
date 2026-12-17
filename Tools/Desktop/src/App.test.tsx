@@ -89,6 +89,74 @@ describe('USB desktop', () => {
     await user.click(screen.getByRole('button',{name:'监控灯效'}));
     expect(screen.queryByRole('switch',{name:'Codex 监控'})).toBeNull();
   });
+  it('previews pointer drags locally and commits once on release, including outside the track', async () => {
+    render(<App />);
+    //  jsdom 26 缺少指针事件构造器 / Supply the pointer event constructor missing in jsdom 26
+    if (!window.PointerEvent) {
+      vi.stubGlobal('PointerEvent', class extends MouseEvent {
+        pointerId: number;
+        constructor(type: string, init: PointerEventInit) { super(type, init); this.pointerId = init.pointerId ?? 0; }
+      });
+      onTestFinished(() => { vi.unstubAllGlobals(); });
+    }
+    await connect(status({ brightnessLimit: 32, localPreset: { effect: 'sweep', red: 255, green: 0, blue: 0, brightness: 16 } }));
+    const slider = screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement;
+    const commands = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light');
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1 });
+    fireEvent.change(slider, { target: { value: '2' } });
+    fireEvent.change(slider, { target: { value: '8' } });
+    expect(slider.getAttribute('aria-valuetext')).toBe('25%');
+    fireEvent.pointerCancel(window, { pointerId: 1 });
+    expect(slider.value).toBe('16');
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 2 });
+    fireEvent.change(slider, { target: { value: '19' } });
+    fireEvent.change(slider, { target: { value: '27.8' } });
+    expect(commands()).toHaveLength(0);
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    expect(commands()).toHaveLength(1);
+    expect(commands()[0][1].message.body).toEqual({ effect: 'sweep', red: 255, green: 0, blue: 0, brightness: 28 });
+  });
+  it('applies only the latest overview level, including zero and power on, while preserving the live effect', async () => {
+    render(<App />);
+    const preset = { effect: 'rainbow', red: 255, green: 255, blue: 255, brightness: 16 };
+    const feedback = (value: number) => status({ brightnessLimit: 32, lightOutputSupported: true,
+      localPreset: { ...preset, brightness: value }, lastLight: { ...preset, brightness: value },
+      lightOutput: { ...preset, effect: value ? 'rainbow' : 'off', reason: value ? 'active' : 'zero-brightness',
+        owner: 'local', source: 'usb', status: '', remainingSeconds: -1, brightness: value } });
+    await connect(feedback(16));
+    const slider = screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement;
+    const move = (value: number) => fireEvent.change(slider, { target: { value } });
+    const commands = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light').map(([, args]) => args.message.body);
+    const ack = (value: number) => bridge.events.push({ kind: 'command', command: 'light', ok: true }, feedback(value));
+    move(20);
+    expect(slider.disabled).toBe(false);
+    move(31); move(5); move(0);
+    expect(slider.value).toBe('0');
+    expect(commands()).toEqual([{ ...preset, brightness: 20 }]);
+    ack(20);
+    await waitFor(() => expect(commands()).toHaveLength(2));
+    expect(commands()[1]).toEqual({ ...preset, brightness: 0 });
+    ack(0);
+    await waitFor(() => expect(screen.getByRole('switch', { name: '灯光开关' }).getAttribute('aria-checked')).toBe('false'));
+    move(32);
+    await waitFor(() => expect(commands()).toHaveLength(3));
+    expect(commands()[2]).toEqual({ ...preset, brightness: 32 });
+    ack(32);
+    await waitFor(() => expect(slider.getAttribute('aria-valuetext')).toBe('100%'));
+    await screen.findByText('彩虹 · 100%');
+    expect(screen.queryByRole('button', {name:'应用灯光设置'})).toBeNull();
+  });
+  it('never sends queued brightness to a new device', async () => {
+    render(<App />);
+    await connect(status({ brightnessLimit: 32 }));
+    const slider = screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: 20 } });
+    fireEvent.change(slider, { target: { value: 30 } });
+    bridge.events.push({ kind: 'reconnecting', attempt: 1, delay: 2 }, { kind: 'connected', port: 'COM4' }, status({ brightnessLimit: 16 }));
+    await waitFor(() => expect((screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement).max).toBe('16'));
+    expect(slider.isConnected).toBe(false);
+    expect(bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light')).toHaveLength(1);
+  });
   it('stages overview edits, applies explicitly and keeps readback authoritative', async () => {
     render(<App />);
     const output = { owner: 'local', source: 'usb', status: '', reason: 'boot',
@@ -100,14 +168,18 @@ describe('USB desktop', () => {
     fireEvent.change(slider, { target: { value: '9' } });
     expect(screen.getByLabelText('灯带预览：关闭')).toBeTruthy();
     const commands = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light');
-    expect(commands()).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
-    expect(commands()[0][1].message.body).toMatchObject({ effect: 'breathe', brightness: 9 });
+    expect(commands()).toHaveLength(1);
+    const active = commands()[0][1].message.body;
+    expect(active).toMatchObject({ effect: 'rainbow', brightness: 9 });
+    bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ brightnessLimit: 16, lightOutputSupported: true,
+      localPreset: active, lastLight: active, lightOutput: { ...output, effect: 'rainbow', reason: 'active', brightness: 9 } }));
+    await user.click(await screen.findByRole('button', { name: '应用灯光设置' }));
+    expect(commands()[1][1].message.body).toMatchObject({ effect: 'breathe', brightness: 9 });
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ brightnessLimit: 16, lightOutputSupported: true, lightOutput: { ...output, effect: 'breathe', reason: 'active', brightness: 9 } }));
     const power = screen.getByRole('switch', { name: '灯光开关' });
     await waitFor(() => expect(power.getAttribute('aria-checked')).toBe('true'));
     await user.click(power);
-    expect(commands()[1][1].message.body.effect).toBe('off');
+    expect(commands()[2][1].message.body.effect).toBe('off');
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, monitor());
     await screen.findByRole('heading', { name: '活动会话' });
     expect(screen.queryByRole('switch', { name: '灯光开关' })).toBeNull();

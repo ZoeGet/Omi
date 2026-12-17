@@ -116,6 +116,9 @@ class DeviceWorker(threading.Thread):
                             self.session.set_monitor_profile(payload)
                         elif command == "light":
                             self.session.light(payload)
+                            if self.session.client.host.light_output_supported:
+                                self.session.tick()
+                                next_tick = time.monotonic() + 1
                         else:
                             raise ValueError("unknown-command")
                         self.publish("command", command=command, ok=True)

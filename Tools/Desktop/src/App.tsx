@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, FluentProvider } from '@fluentui/react-components';
 import { pages, Sidebar, Toolbar } from './Navigation';
 import { useDevice } from './backend';
+import { useLiveBrightness } from './useLiveBrightness';
 import { Overview } from './Overview';
 import { LocalLights, type LightDraft } from './LocalLights';
 import { brightnessCeiling, defaultBrightness } from './brightness';
@@ -41,12 +42,17 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
   const draft = pending ?? preset;
   const light = { ...draft, brightness: Math.min(draft.brightness, brightnessCeiling(brightnessLimit)) };
   const lightEdited = Boolean(pending);
+  const { adjust, adjusting } = useLiveBrightness(device);
+  function changeBrightness(brightness: number) {
+    changeLight({ ...(light.effect === 'off' ? preset : light), brightness });
+    adjust(brightness);
+  }
   useEffect(() => {
     if (!pending || !localPreset || !lastLight || device.lightResult !== 'confirmed') return;
     if (pending.effect === lastLight.effect && pending.brightness === lastLight.brightness &&
         pending.color === lightColor(lastLight) && (pending.effect === 'off' ||
         (localPreset.effect === pending.effect && localPreset.brightness === pending.brightness &&
-         lightColor(localPreset) === pending.color))) setEdit(null);
+         lightColor(localPreset) === pending.color))) setEdit(value => value?.draft === pending ? null : value);
   }, [pending, localPreset, lastLight, device.lightResult]);
   const [tab, setTab] = useState('appearance');
   function navigate(id: string) {
@@ -69,7 +75,7 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
             <h2>Codex 监控需要确认</h2><p>{device.monitorUpdate.message}</p>
             <div className="button-row"><Button onClick={() => navigate('hooks')}>查看监控设置</Button></div>
           </section>}
-          {page === 'overview' && <>{!setupChecked && !device.demo && <MonitorSetup device={device} firstRun completed={dismissSetup} />}<Overview device={device} light={light} edited={lightEdited} change={changeLight} navigate={navigate} /></>}
+          {page === 'overview' && <>{!setupChecked && !device.demo && <MonitorSetup device={device} firstRun completed={dismissSetup} />}<Overview device={device} light={light} edited={lightEdited} change={changeLight} adjust={changeBrightness} adjusting={adjusting} navigate={navigate} /></>}
           {page === 'lights' && <LocalLights device={device} draft={light} edited={lightEdited} change={changeLight} />}
           {page === 'monitor-lights' && <MonitorLights key={`${device.endpoint}-${device.connected}`} profile={device.snapshot.monitorProfile}
             brightnessLimit={device.snapshot.brightnessLimit}

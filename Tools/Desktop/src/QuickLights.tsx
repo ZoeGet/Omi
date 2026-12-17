@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { brightnessCeiling, brightnessText } from './brightness';
 import { ChevronRight16Regular, WeatherSunny20Regular } from '@fluentui/react-icons';
 import { lightControls, type LightDraft } from './LocalLights';
@@ -11,10 +12,71 @@ const glyphs: Record<string, string> = {
 
 export type QuickProps = {
   device: Device; light: LightDraft; navigate: (page: string) => void;
+  adjust?: (brightness: number) => void; adjusting?: boolean;
   change?: (light: LightDraft) => void; edited?: boolean;
 };
 
-export function QuickLights({ device, light, change, edited, navigate }: QuickProps) {
+//  拖动预览只刷新滑杆，松手后才换算成设备档位 / Render the drag locally and send a hardware step only on release
+function QuickBrightness({ level, limit, disabled, commit }: {
+  level: number; limit: number; disabled: boolean; commit?: (value: number) => void;
+}) {
+  const [preview, setPreview] = useState<number | null>(null);
+  const gesture = useRef<{ pointer?: number; value?: number } | null>(null);
+  const value = preview ?? level;
+  const percent = brightnessText(value, limit);
+  useEffect(() => {
+    if (disabled) {
+      gesture.current = null;
+      setPreview(null);
+      return;
+    }
+    function finish(event: PointerEvent | KeyboardEvent | Event) {
+      const active = gesture.current;
+      if (!active) return;
+      if ('pointerId' in event && active.pointer !== event.pointerId) return;
+      if ('key' in event && active.pointer !== undefined) return;
+      gesture.current = null;
+      setPreview(null);
+      if (event.type !== 'pointercancel' && event.type !== 'blur' && active.value !== undefined) {
+        commit?.(Math.round(active.value));
+      }
+    }
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('keyup', finish, true);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      window.removeEventListener('keyup', finish, true);
+      window.removeEventListener('blur', finish);
+    };
+  }, [disabled, commit]);
+  return <>
+    <div className="quick-level"><strong>亮度</strong><span><b>{percent}</b></span></div>
+    <div className="quick-range"><WeatherSunny20Regular />
+      <input type="range" aria-label="灯光亮度" aria-valuetext={percent}
+        value={value} min={0} max={limit} step={gesture.current?.pointer !== undefined ? 'any' : 1}
+        disabled={disabled} style={{ touchAction: 'none', backgroundSize: `${limit ? value / limit * 100 : 0}% 100%` }}
+        onPointerDown={event => {
+          if (event.button !== 0 || disabled) return;
+          gesture.current = { pointer: event.pointerId };
+          setPreview(level);
+        }}
+        onKeyDown={event => {
+          if (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key)) gesture.current ??= {};
+        }}
+        onChange={event => {
+          const next = event.target.valueAsNumber;
+          if (!gesture.current) { commit?.(Math.round(next)); return; }
+          gesture.current.value = next;
+          setPreview(next);
+        }} />
+      <WeatherSunny20Regular /></div>
+  </>;
+}
+
+export function QuickLights({ device, light, change, edited, navigate, adjust, adjusting }: QuickProps) {
   const { editable, applied, apply, monitoring } = lightControls(device, light);
   const limit = brightnessCeiling(device.snapshot.brightnessLimit);
   const output = device.snapshot.lightOutputSupported ? device.snapshot.lightOutput : device.snapshot.lastLight;
@@ -46,13 +108,10 @@ export function QuickLights({ device, light, change, edited, navigate }: QuickPr
           {name.replace(/灯$/, '')}
         </button>)}
     </div>
-    <div className="quick-level"><strong>亮度</strong><span><b>{brightnessText(light.brightness, limit)}</b></span></div>
-    <div className="quick-range"><WeatherSunny20Regular /><input type="range" aria-label="灯光亮度" aria-valuetext={brightnessText(light.brightness, limit)}
-      value={light.brightness} min={0} max={limit} disabled={!editable || !limit}
-      style={{ backgroundSize: `${limit ? light.brightness / limit * 100 : 0}% 100%` }}
-      onChange={event => change?.({ ...light, brightness: event.target.valueAsNumber })}/><WeatherSunny20Regular /></div>
+    <QuickBrightness key={device.connectionId} level={light.brightness} limit={limit}
+      disabled={(!editable && !adjusting) || !limit} commit={adjust} />
     <div className="quick-footer">
-      {monitoring ? '监控中，切回本地后可调灯' : pending && editable ?
+      {monitoring ? '监控中，切回本地后可调灯' : adjusting ? '正在调节亮度…' : pending && editable ?
         <button className="apply-quick" onClick={() => apply()}>应用灯光设置</button> :
         light.effect === 'rainbow' ? '彩虹自动变色' : light.effect === 'off' ? '关闭灯光' : light.color}
       <button className="detail-link" onClick={() => navigate('lights')}>灯效详情<ChevronRight16Regular /></button>
