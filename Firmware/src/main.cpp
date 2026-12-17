@@ -1026,7 +1026,7 @@ void setup() {
   OmiPetLed::effects.setOff();
 #if OMIPET_RMT_BLACK
   runRmtLedTest();
-#elif OMIPET_BOOT_RAINBOW_10MIN && !OMIPET_POWER_PROBE
+#elif OMIPET_PCB1_DAILY || (OMIPET_BOOT_RAINBOW_10MIN && !OMIPET_POWER_PROBE)
   Serial.println("[LED] boot=rainbow pending=1");
 #elif OMIPET_RAINBOW_TEST
   Serial.println("[LED] boot=off rainbow=enabled");
@@ -1106,6 +1106,12 @@ void setup() {
   const uint32_t frameUs = micros() - firstFrameStartUs;
   Serial.printf("[LCD] command_hz=%u pixel_hz=%u first_frame_us=%u\n",
                 unsigned(kLcdCommandHz), unsigned(kLcdPixelHz), unsigned(frameUs));
+#endif
+
+#if OMIPET_PCB1_DAILY
+  //  首屏就绪后用开机亮度启动彩虹，不改写本地偏好或监控规则 / Start the rainbow at boot brightness without changing saved presets or monitor rules
+  OmiPetLed::effects.setRainbow();
+  Serial.printf("[LED] boot=rainbow brightness=%u\n", unsigned(OmiPetLed::strip.brightness()));
 #endif
 
   //  初始化 Wi-Fi；无已保存配置时开启网页配网热点 / Initialize Wi-Fi; start the web portal when no saved configuration exists

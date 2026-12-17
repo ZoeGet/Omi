@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16.0)
 
 set(PROJECT_VER "0.1.0")
 option(OMIPET_PCB1 "Build for the production PCB_1 without speech recognition" OFF)
-option(OMIPET_PCB1_DAILY "Build the PCB_1 daily firmware with LEDs off at startup" OFF)
+option(OMIPET_PCB1_DAILY "Build the PCB_1 daily firmware with a local startup rainbow" OFF)
 if(OMIPET_PCB1_DAILY AND (NOT OMIPET_PCB1 OR NOT OMIPET_POWER_UI OR NOT OMIPET_NETWORK_TASK_TEST
    OR OMIPET_BOOT_RAINBOW_10MIN OR OMIPET_RMT_BLACK))
     message(FATAL_ERROR "PCB_1 daily requires the power UI and background network without startup LED tests")
