@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import App from './App';
 import type { Snapshot, WorkerEvent } from './backend';
 
@@ -171,6 +171,46 @@ describe('USB desktop', () => {
     bridge.events.push({ kind: 'pairing', command: 're-pair', ok: true });
     await screen.findByText('重新配对成功，旧配对凭据已失效。');
   });
+  it.each([true, false])('removes only the confirmed local address and matching reconnect preference, match=%s', async match => {
+    //  jsdom 没有布局，给焦点管理器提供可见窗口和按钮的定位父级 / Give the focus manager a visible viewport and button offsets in layout-free jsdom
+    const bounds = vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1100, 800));
+    const offsets = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hidden || this === document.body ? null : this.parentElement;
+    });
+    onTestFinished(() => { offsets.mockRestore(); bounds.mockRestore(); });
+    const address = 'wss://192.0.2.1:8443/pair', other = 'wss://192.0.2.2:8443/pair';
+    const last = JSON.stringify({ port: match ? address : other, transport: 'wifi', enabled: false });
+    localStorage.setItem('omi.lastConnection', last);
+    let rows = [{ address, confirmed: true, version: 'v1' }, { address: other, confirmed: true, version: 'v2' }];
+    const removed: unknown[] = [];
+    bridge.invoke.mockImplementation(async (_command, { message }) => {
+      if (message.action === 'forget-wireless') {
+        removed.push(message.body);
+        rows = rows.filter(item => item.address !== message.body.address);
+      }
+      return { ok: true, events: [], result: message.action === 'init'
+        ? { demo: false, root: 'C:/state', bindings: 'C:/bindings', ports: [] }
+        : message.action === 'paired-devices' ? rows : null };
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: '无线配对' }));
+    const selected = within((await screen.findByText('192.0.2.1')).closest('.saved-device') as HTMLElement);
+    await user.click(selected.getByText('更多操作'));
+    await user.click(selected.getByRole('button', { name: '从本机移除' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(address);
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(removed).toEqual([]);
+    await user.click(await selected.findByRole('button', { name: '从本机移除' }));
+    await user.click(await screen.findByRole('button', { name: '确认移除' }));
+    await waitFor(() => expect(screen.queryByText('192.0.2.1')).toBeNull());
+    expect(removed).toEqual([{ address, version: 'v1', confirmed: true }]);
+    expect(screen.getByText('192.0.2.2')).toBeTruthy();
+    expect(localStorage.getItem('omi.lastConnection')).toBe(match ? null : last);
+  });
+
   it('finds a paired device after a network change and allows authenticated manual address updates', async () => {
     let address = 'wss://192.0.2.1:8443/pair';
     bridge.invoke.mockImplementation(async (_command, { message }) => ({ ok: true,

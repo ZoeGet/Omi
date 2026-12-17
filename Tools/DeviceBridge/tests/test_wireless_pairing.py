@@ -93,6 +93,32 @@ class WirelessPairingTests(unittest.TestCase):
     def pair(self, code="123456"):
         pair_device(self.address, code, store=self.store, socket_factory=self.device.connect)
 
+    def test_forget_only_selected_local_identity_and_repair(self):
+        self.pair()
+        key = self.device.key
+        other = "192.0.2.42"
+        self.store.prepare(other, b"a" * 32, b"b" * 32)
+        self.store.stage_repair(self.address, b"c" * 32, b"d" * 32)
+        selected = next(row for row in self.store.devices() if row["address"] == endpoint(self.address))
+        PairingStore(self.store.path).forget(selected["address"], selected["version"])
+        self.assertEqual(self.store.authentication_records(self.address), [])
+        self.assertEqual(self.device.key, key)
+        self.assertEqual(self.store.load(other), (b"a" * 32, b"b" * 32, False))
+        self.assertEqual(inspect_pairing(self.address, store=self.store, socket_factory=self.device.connect), "repair-required")
+        with self.assertRaises(ValueError):
+            self.store.forget(selected["address"], selected["version"])
+
+    def test_forget_requires_current_version_and_handles_pending_only(self):
+        self.store.stage_repair(self.address, b"e" * 32, b"f" * 32)
+        first = self.store.devices()[0]
+        self.store.stage_repair(self.address, b"g" * 32, b"h" * 32)
+        with self.assertRaises(ValueError):
+            self.store.forget(first["address"], first["version"])
+        current = self.store.devices()[0]
+        self.assertTrue(current["pendingRepair"])
+        self.store.forget(current["address"], current["version"])
+        self.assertEqual(self.store.devices(), [])
+
     def test_inspection_distinguishes_new_local_other_computer_and_changed_identity_without_writes(self):
         inspect = lambda store: inspect_pairing(self.address, store=store, socket_factory=self.device.connect)
         self.assertEqual(inspect(self.store), 'new')

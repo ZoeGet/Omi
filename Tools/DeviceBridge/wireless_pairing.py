@@ -142,6 +142,9 @@ class PairingSocket:
 
 
 class PairingStore:
+    #  仅向界面返回进程内有效的版本标记，防止确认期间同一地址换绑 / Bind confirmation to a process-local version so a changed binding cannot be removed
+    _version_key = os.urandom(32)
+
     def __init__(self, path=None):
         self.path = Path(path) if path else Path(os.environ["LOCALAPPDATA"]) / "OmiPet/pairing.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -207,11 +210,35 @@ class PairingStore:
         existing = self.load(address)
         return ([(*decode_record(repair[0]), False)] if repair else []) + ([existing] if existing else [])
 
+    @classmethod
+    def _devices(cls, db, address=None):
+        rows = db.execute(
+            "SELECT a.address, d.confirmed, d.record, r.record, r.previous "
+            "FROM (SELECT address FROM devices UNION SELECT address FROM repairs) a "
+            "LEFT JOIN devices d ON a.address=d.address LEFT JOIN repairs r ON a.address=r.address "
+            "WHERE (? IS NULL OR a.address=?) ORDER BY a.address", (address, address))
+        for name, confirmed, record, repair, previous in rows:
+            version = hmac.new(cls._version_key, name.encode("utf-8"), hashlib.sha256)
+            version.update(bytes([bool(confirmed)]))
+            for value in (record, repair, previous):
+                version.update(hashlib.sha256(value).digest() if value is not None else bytes(32))
+            yield dict(address=name, confirmed=bool(confirmed), pendingRepair=repair is not None,
+                       version=version.hexdigest())
+
     def devices(self):
         with self.open() as db:
-            return [dict(address=row[0], confirmed=bool(row[1]), pendingRepair=bool(row[2])) for row in
-                    db.execute("SELECT d.address, d.confirmed, r.address IS NOT NULL FROM devices d LEFT JOIN repairs r ON d.address=r.address "
-                               "UNION ALL SELECT r.address, 0, 1 FROM repairs r WHERE NOT EXISTS (SELECT 1 FROM devices d WHERE d.address=r.address) ORDER BY 1")]
+            return list(self._devices(db))
+
+    def forget(self, address, version):
+        if not isinstance(address, str) or not address or endpoint(address) != address or not isinstance(version, str):
+            raise ValueError("无效的设备记录")
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = next(self._devices(db, address), None)
+            if not current or not version.isascii() or not hmac.compare_digest(current["version"], version):
+                raise ValueError("配对记录已变化，请刷新列表后重新确认。")
+            db.execute("DELETE FROM repairs WHERE address=?", (address,))
+            db.execute("DELETE FROM devices WHERE address=?", (address,))
 
     def relocate(self, previous, address, record):
         previous, address = endpoint(previous), endpoint(address)

@@ -4,6 +4,24 @@ import { expect, it, vi } from 'vitest';
 import { Pairing } from './DevicePages';
 import type { Device } from './Surface';
 
+it('guides KEY1 pairing and sends all six digits only after inspecting a new device', async () => {
+  const device = { ready: true, busy: false, connected: false, demo: false,
+    request: vi.fn().mockResolvedValue({ ok: true, result: [] }), send: vi.fn(),
+  } as unknown as Device;
+  const user = userEvent.setup();
+  const view = render(<Pairing device={device} navigate={vi.fn()} />);
+  expect(screen.getByText(/长按 KEY1 约 3 秒/).textContent).toContain('短按 KEY1 可取消');
+  expect(screen.queryByText(/老鼠狒狒|语音模型/)).toBeNull();
+  await user.type(screen.getByLabelText('设备地址'), '192.0.2.1');
+  await user.type(screen.getByLabelText('六位配对码'), '012345');
+  const pair = screen.getByRole('button', { name: /^配对$/ }) as HTMLButtonElement;
+  expect(pair.disabled).toBe(true);
+  view.rerender(<Pairing device={{ ...device, pairingInspection: { address: 'wss://192.0.2.1:8443/pair', state: 'new' } }} navigate={vi.fn()} />);
+  await user.click(pair);
+  expect(device.send).toHaveBeenLastCalledWith('pair', { address: '192.0.2.1', code: '012345' });
+  expect((screen.getByLabelText('六位配对码') as HTMLInputElement).value).toBe('');
+});
+
 it.each(['repair-required', 'identity-changed'])('requires explicit replacement after detecting %s', async state => {
   const device = { ready: true, busy: false, connected: false, demo: false,
     settings: { root: 'C:/state', bindings: 'C:/binding.json', port: '' },

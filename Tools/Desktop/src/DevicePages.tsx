@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Button, Field, Input } from '@fluentui/react-components';
-import { FolderOpen20Regular } from '@fluentui/react-icons';
+import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input } from '@fluentui/react-components';
+import { Delete20Regular, FolderOpen20Regular } from '@fluentui/react-icons';
 import { Card, SettingRow, type Device } from './Surface';
 import type { ThemePreference } from './theme';
 import { ThemePicker } from './ThemePicker';
@@ -10,6 +10,8 @@ import { WindowSettings } from './WindowSettings';
 import { pairingStatusText } from './backend';
 import { ConnectionCheck } from './ConnectionCheck';
 
+type SavedDevice = { address: string; confirmed: boolean; pendingRepair?: boolean; version: string };
+
 export function Pairing({ device, navigate }: { device: Device; navigate: (page: string) => void }) {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
@@ -17,7 +19,11 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
   const [editing, setEditing] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [inspectionTarget, setInspectionTarget] = useState('');
-  const [saved, setSaved] = useState<{ address: string; confirmed: boolean; pendingRepair?: boolean }[]>([]);
+  const [saved, setSaved] = useState<SavedDevice[]>([]);
+  const [removal, setRemoval] = useState<SavedDevice>();
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState('');
+  const [refresh, setRefresh] = useState(0);
   const { ready, busy, connected, request } = device;
   const canConfigure = ready && !connected && !busy;
   let target = '';
@@ -36,8 +42,45 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
     let cancelled = false;
     request('paired-devices').then(reply => { if (!cancelled && reply.ok) setSaved(reply.result as typeof saved); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [ready, busy, request]);
+  }, [ready, busy, request, refresh]);
+  async function forget() {
+    if (!removal || !canConfigure || device.demo || removing) return;
+    const { address: selected, version } = removal;
+    setRemoving(true);
+    try {
+      const reply = await request('forget-wireless', { address: selected, version, confirmed: true });
+      if (!reply.ok) { setRemovalError(reply.error ?? '移除失败，请刷新后重试。'); return; }
+      setSaved(items => items.filter(item => item.address !== selected));
+      if (editing === selected) { setEditing(''); setNewAddress(''); }
+      if (target === selected) {
+        setAddress(''); setCode(''); setInspectionTarget(''); setRePair(false);
+      }
+      setRemoval(undefined);
+    } catch {
+      setRemovalError('未收到移除结果，请关闭对话框并检查设备列表。');
+    } finally {
+      setRemoving(false);
+      setRefresh(n => n + 1);
+    }
+  }
   return <div className="detail-stack">
+    <Dialog open={!!removal} onOpenChange={(_, data) => { if (!data.open && !removing) setRemoval(undefined); }}>
+      <DialogSurface><DialogBody>
+        <DialogTitle>从本机移除设备？</DialogTitle>
+        <DialogContent>
+          <strong>{removal?.address}</strong>
+          <p>将删除这台电脑保存的配对凭据并停止自动连接。Omi 上的绑定和 Wi-Fi 设置会保留。再次连接需要重新配对。</p>
+          {removal && (!removal.confirmed || removal.pendingRepair) &&
+            <p>这条记录还有待确认的凭据。移除后将无法用它恢复配对。</p>}
+          {removalError && <p role="alert">{removalError}</p>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={removing} onClick={() => setRemoval(undefined)}>取消</Button>
+          <Button appearance="primary" disabled={!canConfigure || device.demo || removing || !!removalError}
+            onClick={() => void forget()}>确认移除</Button>
+        </DialogActions>
+      </DialogBody></DialogSurface>
+    </Dialog>
     {connected && <div className="pairing-connection-note" role="status"><span>{device.transport === 'wifi'
       ? '当前已通过 Wi-Fi 连接。管理配对或更换设备前，请先断开连接。'
       : '当前通过 USB 连接。请先断开 USB 连接，再进行无线连接或配对。'}</span>
@@ -59,12 +102,17 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
             {editing === item.address ? <div className="form-stack"><Field label="设备新地址"><Input value={newAddress} placeholder="例如 192.168.2.20" disabled={!canConfigure} onChange={(_, data) => setNewAddress(data.value)} /></Field>
               <div className="button-row"><Button disabled={!canConfigure || device.demo || !newAddress.trim()} onClick={() => { void device.send('relocate-wireless', { previous: editing, address: newAddress.trim() }); setEditing(''); }}>验证并保存地址</Button>
                 <Button disabled={busy} onClick={() => setEditing('')}>取消</Button></div></div>
-              : <Button disabled={!canConfigure || device.demo} onClick={() => { setEditing(item.address); setNewAddress(''); }}>修改地址</Button>}
+              : <div className="button-row">
+                <Button disabled={!canConfigure || device.demo} onClick={() => { setEditing(item.address); setNewAddress(''); }}>修改地址</Button>
+                <Button icon={<Delete20Regular />} disabled={!canConfigure || device.demo || !item.version}
+                  onClick={() => { setRemovalError(''); setRemoval(item); }}>从本机移除</Button>
+              </div>}
           </details>
         </div>;
       }) : <div className="empty-state"><h3>尚无已保存设备</h3><p>完成配对后，设备会显示在这里。</p></div>}
       <p className="module-note">换 Wi-Fi 或连接失败时，重新查找设备，最多约一分钟。</p>
-    </Card><Card title={rePair ? '重新配对' : '配对新设备'} caption="唤醒设备后说“开启配对模式”，输入屏幕上的 IP 和六位码。">
+    </Card><Card title={rePair ? '重新配对' : '配对新设备'} caption="让 Omi 和电脑连接到同一局域网。">
+      <p className="muted">PCB_1 请长按 KEY1 约 3 秒，松手后输入屏幕上的 IP 地址和六位配对码。短按 KEY1 可取消配对。</p>
       {rePair && <p className="pairing-warning" role="alert">重新配对成功后，旧电脑的配对凭据将失效。仅在换电脑或凭据丢失时使用。</p>}
       <div className="form-stack"><Field label="设备地址"><Input placeholder="例如 192.168.1.20" value={address} disabled={!canConfigure}
         onBlur={() => { if (!rePair && !inspection) inspect(); }} onChange={(_, data) => { setAddress(data.value); setCode(''); setInspectionTarget(''); }} /></Field>
@@ -79,8 +127,8 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
           onClick={() => { void device.send(rePair ? 're-pair' : 'pair', { address: address.trim(), code }); setCode(''); }}>{rePair ? '确认重新配对' : '配对'}</Button></div>
       <p className="module-note">配对码 5 分钟有效，最多尝试 5 次。</p>
       <details className="pairing-details"><summary>配对帮助</summary>
-        <p className="muted">电脑与设备需处于可互通的局域网。说“老鼠狒狒”，听到提示音后再说“开启配对模式”，无需 USB。</p>
-        <p className="muted">码过期或锁定后可再次语音开启。普通重启可退出配对模式并保留旧绑定；显示 PAIR UNREADY 时，请联网后重试。旧固件与语音模型需先升级。</p>
+        <p className="muted">omi 和 omi-debug 均支持无线连接。请先让设备连上 Wi-Fi，电脑可通过网线接入同一局域网。配对码过期或尝试次数用完后，再长按 KEY1 获取新码。</p>
+        <p className="muted">开启配对会断开原无线连接。配对成功后，从已保存设备中选择“无线连接”。已绑定的电脑换网后请先重新查找设备。</p>
         <Button appearance="subtle" disabled={!canConfigure || device.demo} onClick={() => { setRePair(!rePair); setCode(''); }}>{rePair ? '返回首次配对' : '重新配对已有设备'}</Button>
       </details>
     </Card></div>
@@ -92,7 +140,7 @@ export function Diagnostics({ device, navigate }: { device: Device; navigate: (p
   const health = device.snapshot.health ?? {};
   return <div className="detail-stack"><ConnectionCheck device={device} navigate={navigate} /><Card title="通信与设备健康" caption="本次连接内的汇总，不保存原始会话内容">
     <dl className="diagnostic-grid">{[['通信超时', diagnostic.replyTimeouts ?? 0], ['解码错误', diagnostic.decodeIssues ?? 0],
-      ['最长往返', `${Math.round(diagnostic.maxRoundTripMs ?? 0)} ms`], ['麦克风', health.microphoneOk ? '已观测正常' : '未观测'],
+      ['最长往返', `${Math.round(diagnostic.maxRoundTripMs ?? 0)} ms`], ['麦克风', health.microphoneState === 'off' ? '未启用' : health.microphoneOk ? '已观测正常' : '未观测'],
       ['音频队列异常', health.audioQueueProblem ? '有记录' : '未观测'], ['看门狗 / 崩溃', health.watchdogOrPanic ? '有记录' : '未观测']].map(([name, value]) => <div key={String(name)}><dt>{name}</dt><dd>{String(value)}</dd></div>)}</dl>
     <p className="module-note">设备能力：{device.snapshot.operations?.join(' / ') || '等待握手'}</p>
   </Card><Card title="操作记录" caption="保留最近 200 条结果"><pre className="operation-log">{device.logs.join('\n') || '暂无操作记录'}</pre></Card></div>;

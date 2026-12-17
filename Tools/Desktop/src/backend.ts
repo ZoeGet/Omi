@@ -6,7 +6,8 @@ export type Port = { device: string; description: string };
 export type Settings = { port: string; root: string; bindings: string };
 export type MonitorProfile = { revision: number; profiles: Record<string, Light> };
 export type MonitorUpdate = { state: string; message: string };
-type RequestBody = Settings | Light | MonitorProfile | { address: string; code?: string; previous?: string } | { images: string[] } | null;
+type RequestBody = Settings | Light | MonitorProfile | { address: string; code?: string; previous?: string }
+  | { address: string; version: string; confirmed: true } | { images: string[] } | null;
 export type Snapshot = {
   monitorSource?: { state: string; reasons: string[] }; taskScreenSupported?: boolean;
   state: { mode: string; displayStatus: string; monitorOutput?: string; leaseActive: boolean } | null;
@@ -150,6 +151,20 @@ export function useDevice() {
   const report = useCallback((text: string) => setState(value => log(value, text)), []);
   const request = useCallback(async (action: string, body: RequestBody = null) => {
     const reply = await invoke<Reply>('request', { message: { action, body } });
+    if (action === 'forget-wireless' && reply.ok && body && 'address' in body) {
+      const saved = lastConnection();
+      if (saved?.transport === 'wifi' && saved.port === body.address) {
+        try { localStorage.removeItem('omi.lastConnection'); }
+        catch { rememberConnection({ ...saved, enabled: false }); }
+      }
+      setState(value => {
+        const selected = value.transport === 'wifi' && value.endpoint === body.address;
+        return log({ ...value, endpoint: selected ? undefined : value.endpoint,
+          connectionError: selected ? undefined : value.connectionError,
+          pairingInspection: value.pairingInspection?.address === body.address ? undefined : value.pairingInspection,
+        }, '已从本机移除该设备的配对记录。');
+      });
+    }
     setState(value => applyEvents(reply.ok ? value : log({ ...value, busy: false,
       lightResult: action === 'light' ? 'failed' : value.lightResult }, errorText(reply.error!)), reply.events));
     return reply;

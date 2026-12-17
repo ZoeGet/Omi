@@ -112,6 +112,15 @@ class Backend:
         if action == "paired-devices":
             from wireless_pairing import PairingStore
             return [] if self.demo else PairingStore().devices()
+        if action == "forget-wireless":
+            if (self.demo or self.busy or self.connected or self.worker and self.worker.is_alive()
+                    or self.pairing_worker and self.pairing_worker.is_alive()):
+                raise ValueError("请先断开连接并等待当前操作完成。")
+            if not isinstance(body, dict) or set(body) != {"address", "version", "confirmed"} or body["confirmed"] is not True:
+                raise ValueError("请确认要从本机移除的设备。")
+            from wireless_pairing import PairingStore
+            PairingStore().forget(body["address"], body["version"])
+            return None
         if action in ("pair", "re-pair", "inspect-wireless", "verify-wireless", "find-wireless", "relocate-wireless"):
             fields = {"address", "code"} if action in ("pair", "re-pair") else {"address", "previous"} if action == "relocate-wireless" else {"address"}
             if (self.demo or self.busy or self.connected or self.pairing_worker and self.pairing_worker.is_alive()
@@ -156,7 +165,7 @@ class Backend:
                 except Exception:
                     #  网络异常可能包含对端内容，不把原始异常或配对码写入操作记录 / Network errors may contain peer data; never log raw exceptions or pairing codes
                     self.events.put(dict(kind="pairing", ok=False, command=action, port=address,
-                        error=("重新配对未确认完成：需升级配套固件与语音模型。请唤醒设备后说“开启配对模式”，用屏幕当前地址和新码重试；码有效5分钟，最多5次。若提交后断开，请先验证连接恢复；不要删除原记录。"
+                        error=("重新配对尚未确认。若提交后断开，请先验证连接并保留原记录。需要新码时，在联网的 PCB_1 无线版上长按 KEY1 约 3 秒，再核对屏幕地址和六位码。"
                                if action == "re-pair" else "无法检测设备配对状态：请确认 IP、局域网互通及设备在线，并退出其他电脑的 Omi。检测失败不代表设备未绑定。"
                                if action == "inspect-wireless" else "未能在当前网络验证原设备。原配对记录已保留；请确认设备在线、没有其他电脑占用连接、网络未开启客户端隔离，再重试或手动更新地址。"
                                if action in ("find-wireless", "relocate-wireless") else
@@ -213,7 +222,7 @@ class Backend:
                     or not isinstance(message["action"], str)):
                 raise ValueError("invalid-request")
             action, body = message["action"], message["body"]
-            if action not in ("connect", "connect-wireless", "light", "monitor-profile", "pair", "re-pair", "inspect-wireless", "verify-wireless", "find-wireless", "relocate-wireless", "monitor-setup-install") and body is not None:
+            if action not in ("connect", "connect-wireless", "light", "monitor-profile", "pair", "re-pair", "inspect-wireless", "verify-wireless", "find-wireless", "relocate-wireless", "forget-wireless", "monitor-setup-install") and body is not None:
                 raise ValueError("unexpected-body")
             result = dict(ok=True, result=self.dispatch(action, body))
         except Exception as error:

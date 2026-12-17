@@ -15,6 +15,21 @@ spec.loader.exec_module(module)
 
 
 class BackendTests(unittest.TestCase):
+    def test_forget_requires_confirmation_disconnected_and_not_demo(self):
+        body = dict(address="wss://192.0.2.1:8443/pair", version="test", confirmed=True)
+        with patch("wireless_pairing.PairingStore") as store:
+            self.assertFalse(self.request("forget-wireless", body)["ok"])
+            self.backend.demo = False
+            for field in ("connected", "busy"):
+                setattr(self.backend, field, True)
+                self.assertFalse(self.request("forget-wireless", body)["ok"])
+                setattr(self.backend, field, False)
+            for invalid in (None, {}, dict(body, confirmed=False), dict(body, confirmed=1)):
+                self.assertFalse(self.request("forget-wireless", invalid)["ok"])
+            store.assert_not_called()
+            self.assertTrue(self.request("forget-wireless", body)["ok"])
+            store.return_value.forget.assert_called_once_with(body["address"], body["version"])
+
     def test_close_releases_device_before_waiting_for_startup_check(self):
         finish_check = threading.Event()
         released = threading.Event()
