@@ -5,6 +5,16 @@ import { previewPixel } from './lightPreview';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('blends the fifteen emitters into a single diffuser and leaves it blank when off', () => {
+  const { container, rerender } = render(<LightStrip diffuse color="#00FF00" brightness={16} effect="centerExpand" />);
+  const strip = container.querySelector('.opal-strip')!;
+  expect(strip.querySelectorAll('span')).toHaveLength(0);
+  const gradient = (strip.firstElementChild as HTMLElement).style.backgroundImage;
+  expect(gradient.match(/color-mix/g)).toHaveLength(15);
+  rerender(<LightStrip diffuse color="#00FF00" brightness={0} />);
+  expect(strip.children).toHaveLength(0);
+});
+
 it('moves rainbow hues, breathes together, and keeps moving effects base-lit', () => {
   expect(previewPixel('rainbow', 0, 0).hue).not.toBe(previewPixel('rainbow', 1, 0).hue);
   expect(previewPixel('rainbow', 0, 0).hue).not.toBe(previewPixel('rainbow', 0, 1800).hue);

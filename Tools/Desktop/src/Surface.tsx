@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { WeatherSunny20Regular, Power20Regular, ArrowSwap20Regular, DataBarVertical20Regular, Pulse20Regular } from '@fluentui/react-icons';
 import { Button } from '@fluentui/react-components';
 import type { useDevice } from './backend';
 import { animatedLight, ledCount, previewPixel } from './lightPreview';
@@ -14,8 +15,8 @@ export function Card({ title, caption, children, className = '' }: {
   </section>;
 }
 
-export function LightStrip({ color, off = false, effect = 'solid', brightness = 255 }: {
-  color: string; off?: boolean; effect?: string; brightness?: number;
+export function LightStrip({ color, diffuse = false, off = false, effect = 'solid', brightness = 255 }: {
+  color: string; diffuse?: boolean; off?: boolean; effect?: string; brightness?: number;
 }) {
   const [elapsed, setElapsed] = useState(0);
   const dark = off || effect === 'off' || brightness === 0;
@@ -47,15 +48,26 @@ export function LightStrip({ color, off = false, effect = 'solid', brightness = 
       document.removeEventListener('visibilitychange', restart);
     };
   }, [effect, dark]);
-  return <div className="light-strip" aria-label={dark ? '灯带预览：关闭' : `灯带预览：${effect === 'rainbow' ? '彩虹' : color}`} data-effect={effect}>
-    {Array.from({ length: ledCount }, (_, index) => {
-      const pixel = previewPixel(effect, index, elapsed);
-      const pixelColor = effect === 'rainbow' ? `hsl(${pixel.hue} 100% 50%)` : color;
-      //  屏幕预览保留可见底光，低设备亮度不直接等于低透明度 / Keep a visible preview floor instead of mapping low device brightness directly to opacity
-      const level = (0.3 + 0.7 * pixel.level) * (0.65 + 0.35 * Math.sqrt(Math.max(0, Math.min(255, brightness)) / 255));
-      return <span key={index} style={{ backgroundColor: dark ? 'var(--led-off)' : pixelColor,
-        opacity: dark ? 1 : level, boxShadow: dark ? 'none' : `0 0 12px ${pixelColor}` }} />;
-    })}
+  const label = dark ? '灯带预览：关闭' : `灯带预览：${effect === 'rainbow' ? '彩虹' : color}`;
+  const gain = 0.65 + 0.35 * Math.sqrt(Math.max(0, Math.min(255, brightness)) / 255);
+  const pixels = Array.from({ length: ledCount }, (_, index) => {
+    const pixel = previewPixel(effect, index, elapsed);
+    return { color: effect === 'rainbow' ? `hsl(${pixel.hue} 100% 50%)` : color, level: pixel.level };
+  });
+  if (diffuse) {
+    //  在各光源中心之间插值，面板边缘延续两端颜色 / Interpolate between emitter centers and extend end colors to the edges
+    const stops = dark ? [] : pixels.map((pixel, i) =>
+      `color-mix(in srgb, ${pixel.color} ${pixel.level * gain * 100}%, transparent) ${(i + 0.5) * 100 / ledCount}%`);
+    return <div className="opal-strip" data-effect={effect} aria-label={label}>
+      {!dark && <div style={{ backgroundImage: `linear-gradient(90deg, ${stops.join(',')})` }} />}
+    </div>;
+  }
+  return <div className="light-strip" data-dark={dark} aria-label={label} data-effect={effect}>
+    {pixels.map((pixel, index) => <span key={index} style={{
+      backgroundColor: dark ? 'var(--led-off)' : pixel.color, color: pixel.color,
+      opacity: dark ? 1 : (0.3 + 0.7 * pixel.level) * gain,
+      height: dark ? '8%' : (12 + 76 * pixel.level) + '%',
+    }} />)}
   </div>;
 }
 
@@ -74,7 +86,11 @@ export function ColorField({ label, value, disabled, rainbow, onChange }: { labe
 }
 
 export const effectLabels: Record<string, string> = { solid: '常亮', rainbow: '彩虹', breathe: '呼吸灯', sweep: '跑马灯', centerExpand: '扩散灯', off: '关闭灯光' };
+const effectIcons: Record<string,ReactNode> = {
+  solid: <WeatherSunny20Regular />, rainbow: <i className="spectrum"/>, breathe: <DataBarVertical20Regular/>,
+  sweep: <ArrowSwap20Regular/>, centerExpand: <Pulse20Regular/>, off: <Power20Regular/>,
+};
 export function EffectPicker({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (effect: string) => void }) {
   return <div className="effect-grid" role="group" aria-label="灯光效果">{Object.entries(effectLabels).map(([effect, title]) =>
-    <Button key={effect} disabled={disabled} aria-pressed={value === effect} onClick={() => onChange(effect)}>{title}</Button>)}</div>;
+    <Button key={effect} disabled={disabled} aria-pressed={value === effect} onClick={() => onChange(effect)}>{effectIcons[effect]}{title}</Button>)}</div>;
 }
