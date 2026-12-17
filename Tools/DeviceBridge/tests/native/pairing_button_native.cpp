@@ -1,6 +1,7 @@
 #include "pairing_button.h"
 #include "omi_pet_ui.h"
 #include "NV3007_Display.h"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -30,7 +31,7 @@ int main() {
   assert(key.update(3525, true, false) == none);
   assert(key.update(6499, false, false) == none);
   assert(key.update(6524, false, false) == ButtonAction::TogglePage);
-  std::puts("PASS key1_boot_bounce_and_release_before_threshold");
+  std::puts("PASS function_button_boot_bounce_and_release_before_threshold");
   assert(key.update(7000, true, false) == none);
   assert(key.update(7025, true, false) == none);
   assert(key.update(9999, true, false) == none);
@@ -49,7 +50,7 @@ int main() {
   assert(key.update(wrap, true, false) == none);
   assert(key.update(wrap + 25, true, false) == none);
   assert(key.update(wrap + 3000, true, false) == ButtonAction::Open);
-  std::puts("PASS key1_one_hold_one_request_cancel_timeout_and_wraparound");
+  std::puts("PASS function_button_one_hold_one_request_cancel_timeout_and_wraparound");
 
   begin();
   for (int i = 0; i < 2; ++i) {
@@ -62,6 +63,22 @@ int main() {
     setPairingCode("012345", 300, "192.168.100.100");
     const auto code = render();
     assert(code != before && code != offline);
+    setPairingCode("012345", 300, "10.0.0.1");
+    const auto shortIp = render();
+    int first = 142, last = -1;
+    for (int y = 0; y < 142; ++y) {
+      for (int x = 0; x < 428; ++x) {
+        if (shortIp[y * 428 + x] == code[y * 428 + x]) continue;
+        assert(x < 228 && y >= 54 && y < 94);
+        first = std::min(first, y);
+        last = std::max(last, y);
+      }
+    }
+    assert(last - first + 1 >= 18);
+    begin();
+    assert(render() == shortIp);
+    setPairingCode("012345", 300, "192.168.100.100");
+    assert(render() == code);
     setPairingCode("012345", 299, "192.168.100.100");
     const auto tick = render();
     assert(tick != code);

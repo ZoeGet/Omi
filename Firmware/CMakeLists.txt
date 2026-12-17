@@ -18,7 +18,7 @@ if(OMIPET_USB_CONSOLE_TEST)
     endif()
     set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;usb_console.defaults")
 endif()
-option(OMIPET_PCB1_WIRELESS "Enable KEY1 pairing with the PCB_1 background network" OFF)
+option(OMIPET_PCB1_WIRELESS "启用 PCB_1 后台联网和 Function 键配对 / Enable PCB_1 background networking and pairing with the Function button" OFF)
 option(OMIPET_LIGHT_READBACK "Report the last selected PCB_1 light output on heartbeat" OFF)
 if(OMIPET_PCB1_WIRELESS)
     if(NOT OMIPET_BATTERY_MANAGEMENT OR NOT OMIPET_USB_CONSOLE_TEST OR NOT OMIPET_PCB1_DAILY

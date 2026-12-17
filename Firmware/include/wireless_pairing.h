@@ -11,7 +11,7 @@ void updateWirelessPairing(bool connected);
 //  本机操作只提交请求，主循环不等待网络或密码运算 / Local input only queues a request without waiting for network or crypto
 bool requestWirelessPairing();
 #if OMIPET_PCB1_WIRELESS
-//  配对页按键操作，仅在主循环调用 / Handle pairing page input from the main loop only
+//  配对页的 Function 键操作仅在主循环调用 / Handle Function button input on the pairing page in the main loop only
 bool pairingActive();
 void cancelWirelessPairing();
 #endif

@@ -12,6 +12,7 @@ namespace OmiPetUi {
 namespace {
 constexpr int kWidth = OmiPetDisplay::kPanelHeight;
 constexpr int kHeight = OmiPetDisplay::kPanelWidth;
+constexpr int kPairingDividerX = 228;
 constexpr uint16_t kBackground = OmiPetDisplay::Display::color565(8, 12, 17);
 constexpr uint16_t kSurface = OmiPetDisplay::Display::color565(21, 28, 36);
 constexpr uint16_t kLine = OmiPetDisplay::Display::color565(39, 49, 59);
@@ -163,8 +164,9 @@ void text(const char* value, int x, int baseline, uint8_t size = 14, uint16_t co
   }
 }
 
-void centered(const char* value, int baseline, uint8_t size, uint16_t color = kText) {
-  text(value, (kWidth - textWidth(value, size)) / 2, baseline, size, color);
+void centered(const char* value, int baseline, uint8_t size, uint16_t color = kText,
+              int left = 0, int right = kWidth) {
+  text(value, (left + right - textWidth(value, size)) / 2, baseline, size, color);
 }
 
 void face(int x, int y, bool listening) {
@@ -319,16 +321,20 @@ void pairing() {
     centered(gState.pairingNotice, 87, 14, kAccent);
     return;
   }
-  centered("短按 KEY1 取消", 125, 14, kMuted);
+  text("短按 Function 取消", 19, 125, 14, kMuted);
 #endif
-  centered("在电脑端输入配对码", 48, 14, kMuted);
+  //  两列按桌面配对顺序排列，左侧容纳完整 IPv4 地址 / Match the desktop field order and fit a full IPv4 address on the left
+  rect(kPairingDividerX, 40, 1, 51, kLine);
+  centered("设备 IP", 48, 14, kMuted, 0, kPairingDividerX);
+  centered(gState.pairingAddress[0] ? gState.pairingAddress : "--", 83, 24, kAccent, 0, kPairingDividerX);
+  centered("配对码", 48, 14, kMuted, kPairingDividerX, kWidth);
   char code[8];
   std::snprintf(code, sizeof(code), "%.3s %.3s", gState.pairingCode, gState.pairingCode + 3);
-  centered(code, 91, 39);
-  text(gState.pairingAddress, 19, 127, 11, kMuted);
+  centered(code, 88, 39, kText, kPairingDividerX, kWidth);
+  rect(12, 103, kWidth - 24, 1, kLine);
   char remaining[32];
   std::snprintf(remaining, sizeof(remaining), "%02u:%02u %s", gState.pairingSeconds / 60, gState.pairingSeconds % 60, "后失效");
-  text(remaining, 308, 125, 14, kAmber);
+  text(remaining, kWidth - 19 - textWidth(remaining, 14), 125, 14, kAmber);
 }
 
 void drawPage() {
@@ -468,8 +474,9 @@ void refresh() {
         }
       }
     } else if (current == Page::Pairing) {
-      if (changed(gState.pairingCode, gRendered.pairingCode)) flush(100, 53, 228, 44);
-      if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(12, 110, 200, 23);
+      if (changed(gState.pairingCode, gRendered.pairingCode))
+        flush(kPairingDividerX + 1, 54, kWidth - kPairingDividerX - 1, 40);
+      if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(0, 54, kPairingDividerX, 40);
       if (gState.pairingSeconds != gRendered.pairingSeconds) flush(302, 111, 108, 18);
     }
   }

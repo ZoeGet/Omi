@@ -453,7 +453,7 @@ void updateWirelessPairing(bool connected) {
     const bool opened = boot.openByRequest(openedAt, randomWord, nullptr);
     openFailed = !opened;
 #if OMIPET_PCB1_WIRELESS
-    Serial.printf("[PAIR] open=%u source=key1 paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
+    Serial.printf("[PAIR] open=%u source=Function paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
 #else
     Serial.printf("[PAIR] open=%u source=voice paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
 #endif

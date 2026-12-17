@@ -238,10 +238,10 @@ void updatePageButton() {
   static PairingButton button;
   switch (button.update(millis(), digitalRead(kPageButtonPin) == LOW, pairingActive())) {
     case ButtonAction::TogglePage:
-      Serial.printf("[KEY1] page=%s\n", OmiPetUi::togglePage() ? "tasks" : "dashboard");
+      Serial.printf("[Function] page=%s\n", OmiPetUi::togglePage() ? "tasks" : "dashboard");
       break;
     case ButtonAction::Open:
-      Serial.printf("[KEY1] pairing-request=%u\n", requestWirelessPairing());
+      Serial.printf("[Function] pairing-request=%u\n", requestWirelessPairing());
       break;
     case ButtonAction::Cancel:
       cancelWirelessPairing();
@@ -260,7 +260,7 @@ void updatePageButton() {
   }
   if (pressed == stablePressed || nowMs - lastChangeMs < kPageButtonDebounceMs) return;
   stablePressed = pressed;
-  if (stablePressed) Serial.printf("[KEY1] page=%s\n", OmiPetUi::togglePage() ? "tasks" : "dashboard");
+  if (stablePressed) Serial.printf("[Function] page=%s\n", OmiPetUi::togglePage() ? "tasks" : "dashboard");
 #endif
 }
 #endif
@@ -1041,7 +1041,7 @@ void setup() {
   OmiPetBuzzer::buzzer.begin();
 #if OMIPET_PCB1
   pinMode(kPageButtonPin, INPUT);
-  Serial.println("[KEY1] gpio=15 active=low");
+  Serial.println("[Function] gpio=15 active=low");
 #else
   OmiPetVoice::voice.begin();
 #endif
