@@ -1,7 +1,9 @@
 import copy
+import time
 
 from protocol import (Limits, MAX_SEQUENCE, OPERATIONS, ProtocolError, decode, encode, envelope,
-                      token, validate_snapshot, validate_light, default_monitor_profile, validate_monitor_profile)
+                      token, validate_snapshot, validate_light, validate_light_output,
+                      default_monitor_profile, validate_monitor_profile)
 
 
 class DeviceSimulator:
@@ -205,9 +207,21 @@ class HostSession:
         self.limits = Limits(min(limits.max_json_bytes, body["maxJsonBytes"]),
                              min(limits.max_sessions, body["maxSessions"]))
         self.operations = body["operations"]
+        self.brightness_limit = body.get("brightnessLimit")
+        if "brightnessLimit" in body and (type(self.brightness_limit) is not int or not 0 <= self.brightness_limit <= 255):
+            raise ProtocolError("invalid-capabilities")
+        self.light_output_supported = body.get("lightOutput", False)
+        if type(self.light_output_supported) is not bool or (self.light_output_supported and
+                (self.brightness_limit is None or "heartbeat" not in self.operations)):
+            raise ProtocolError("invalid-capabilities")
+        self.light_output = None
+        self.light_output_at = None
         if 'taskCards' in body and type(body['taskCards']) is not bool:
             raise ProtocolError('invalid-capabilities')
         self.task_cards = body.get('taskCards', False)
+        self.weekly_quota = body.get("weeklyQuota", False)
+        if type(self.weekly_quota) is not bool:
+            raise ProtocolError("invalid-capabilities")
         if "freshnessChallenge" in body and type(body["freshnessChallenge"]) is not bool:
             raise ProtocolError("invalid-capabilities")
         self.freshness_challenge = body.get("freshnessChallenge", False)
@@ -237,7 +251,16 @@ class HostSession:
         if self.next_seq > MAX_SEQUENCE:
             raise ProtocolError("reconnect-required")
         message = envelope(self.boot, self.channel, self.session, self.next_seq, kind, body)
-        self.pending = encode(message, self.limits)
+        try:
+            self.pending = encode(message, self.limits)
+        except ProtocolError as error:
+            if kind != "snapshot" or "weeklyRemaining" not in body or str(error) != "message-too-large":
+                raise
+            #  帧空间不足时优先保留任务和时效校验 / Preserve task data and freshness checks when the frame is full
+            message["body"] = {key: value for key, value in body.items() if key != "weeklyRemaining"}
+            self.pending = encode(message, self.limits)
+        if kind in ("heartbeat", "light", "release") or (kind == "monitorProfile" and body):
+            self.light_output = self.light_output_at = None
         return decode(self.pending, self.limits)
 
     def retry(self):
@@ -267,11 +290,21 @@ class HostSession:
             raise ProtocolError("invalid-ack-state")
         if request["type"] == "hello" and not reply["body"]["ok"]:
             raise ProtocolError("hello-rejected-reconnect-required")
+        readback = self.light_output_supported and request["type"] == "heartbeat" and reply["body"]["ok"]
+        if readback:
+            if "lightOutput" not in reply["body"]:
+                raise ProtocolError("missing-light-output")
+            validate_light_output(reply["body"]["lightOutput"], self.brightness_limit)
         if "monitorProfile" in self.operations:
             validate_monitor_profile(reply["body"].get("monitorProfile"))
             self.monitor_profile = copy.deepcopy(reply["body"]["monitorProfile"])
         elif "monitorProfile" in reply["body"]:
             raise ProtocolError("unnegotiated-monitor-profile")
+        if readback:
+            self.light_output = copy.deepcopy(reply["body"]["lightOutput"])
+            self.light_output_at = int(time.time() * 1000) if self.light_output else None
+        elif not reply["body"]["ok"]:
+            self.light_output = self.light_output_at = None
         self.pending = None
         self.next_seq += 1
         if request["type"] == "hello":

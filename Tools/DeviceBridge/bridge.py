@@ -44,7 +44,7 @@ class Health:
         self.dropping = False
         self.protocol_counter_sink = protocol_counter_sink
         self.wall_clock = wall_clock
-        self.report = dict(microphoneOk=False, audioSamples=0, audioQueueProblem=False,
+        self.report = dict(microphoneOk=False, microphoneState=None, audioSamples=0, audioQueueProblem=False,
                            watchdogOrPanic=False, unexpectedDebugWake=False, maxPollUs=None,
                            monitorLedTransitions={}, localLedFallbacks=0, voiceLedTakeovers=0,
                            wakeSweepStarts=0, recognizedCommandCounts={}, ledColorCommands={},
@@ -64,8 +64,11 @@ class Health:
                     self.dropping = True
 
     def line(self, text):
-        if text.startswith("[SYS]") and "mic=ok" in text:
-            self.report["microphoneOk"] = True
+        if text.startswith("[SYS]"):
+            mic = re.search(r"\bmic=(ok|off)\b", text)
+            if mic:
+                self.report["microphoneState"] = mic[1]
+                self.report["microphoneOk"] |= mic[1] == "ok"
         audio = re.search(r"queued=(\d+) dropped=(\d+)", text)
         if audio:
             self.report["audioSamples"] += 1
@@ -91,7 +94,9 @@ class Health:
                                                      counters=counters, delta=delta))
                 self.report.setdefault("firstProtocolCounters", counters)
                 self.report["lastProtocolCounters"] = counters
-        monitor = re.fullmatch(r"\[LED\] owner=monitor effect=center_expand status=(working|waitingApproval|idle|unknown|offline) brightness=\d+", text)
+        monitor = re.fullmatch(
+            r"\[LED\] owner=monitor (?:effect=center_expand )?status=(working|waitingApproval|idle|unknown|offline)"
+            r"(?: profile_revision=\d+ effect=\d+)? brightness=\d+", text)
         if monitor:
             counts = self.report["monitorLedTransitions"]
             counts[monitor[1]] = counts.get(monitor[1], 0) + 1
@@ -139,6 +144,7 @@ class Bridge:
         self.delivery_reserve_seconds = delivery_reserve_seconds
         self.mapper = SnapshotMapper()
         self.task_cards = TaskCards()
+        self.weekly_remaining = None
         self.previous = None
         self.unknown_reasons = {}
         self.report = dict(observationsOnly=True, physicalLedControl=False,
@@ -231,6 +237,8 @@ class Bridge:
         self.unknown_reasons = dict(reasons)
         if getattr(self.client.host, 'task_cards', False):
             body['taskCards'] = self.task_cards.build(body, self.mapper.aliases)
+        if getattr(self.client.host, "weekly_quota", False) and self.weekly_remaining is not None:
+            body["weeklyRemaining"] = self.weekly_remaining
         return body
 
     def step(self):

@@ -69,7 +69,94 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(encode(self.message, Limits(len(raw), 16)), raw)
 
 
+class LightReadbackTests(unittest.TestCase):
+    def setUp(self):
+        self.device = DeviceSimulator(TEST_LIMITS, lease_ms=1000, desktop_control=True)
+        self.welcome = self.device.open(0)
+        self.welcome["body"].update(lightOutput=True, brightnessLimit=16)
+        self.host = HostSession(self.welcome, TEST_LIMITS)
+        self.host.accept(self.device.receive(self.host.prepare("hello", {"protocol": 1}), 0))
+        self.output = dict(owner="monitor", source="usb", status="working", reason="active",
+                           effect="centerExpand", red=255, green=0, blue=0, brightness=16, remainingSeconds=300)
+
+    def heartbeat(self, output, now):
+        ack = self.device.receive(self.host.prepare("heartbeat", {}), now)
+        ack["body"]["lightOutput"] = output
+        return self.host.accept(ack)
+
+    def test_readback_is_independent_of_session_state_and_preserved_across_snapshot(self):
+        self.assertEqual(self.heartbeat(self.output, 1)["state"]["mode"], "local")
+        received = self.host.light_output_at
+        self.assertIsInstance(received, int)
+        self.host.accept(self.device.receive(self.host.prepare("snapshot", snapshot()), 2))
+        self.assertEqual(self.host.light_output, self.output)
+        self.assertEqual(self.host.light_output_at, received)
+        self.host.accept(self.device.receive(self.host.prepare("release", {}), 3))
+        self.assertIsNone(self.host.light_output)
+        timeout = dict(self.output, reason="timeout", effect="off", red=0, brightness=0, remainingSeconds=0)
+        self.heartbeat(timeout, 4)
+        self.assertEqual(self.host.light_output, timeout)
+        self.heartbeat(None, 5)
+        self.assertIsNone(self.host.light_output)
+        self.assertIsNone(self.host.light_output_at)
+
+    def test_startup_manual_monitor_and_disconnect_off(self):
+        off = dict(self.output, status="", owner="local", effect="off", brightness=0, red=0, remainingSeconds=-1)
+        for now, value in enumerate((dict(off, reason="boot", source="none"), dict(off, reason="manual"),
+                                     dict(off, owner="monitor", status="offline", reason="profile"),
+                                     dict(off, owner="off", reason="disconnect", source="wifi"),
+                                     dict(off, reason="zero-brightness", remainingSeconds=120),
+                                     dict(off, reason="black")), 1):
+            self.heartbeat(value, now)
+            self.assertEqual(self.host.light_output, value)
+
+    def test_light_ack_never_substitutes_for_a_heartbeat(self):
+        self.heartbeat(self.output, 1)
+        setting = dict(effect="rainbow", red=0, green=0, blue=255, brightness=16)
+        ack = self.device.receive(self.host.prepare("light", setting), 2)
+        ack["body"]["lightOutput"] = self.output
+        self.host.accept(ack)
+        self.assertIsNone(self.host.light_output)
+
+    def test_invalid_data_cannot_retain_the_previous_reading(self):
+        self.heartbeat(self.output, 1)
+        ack = self.device.receive(self.host.prepare("heartbeat", {}), 2)
+        for invalid in (dict(brightness=17), dict(remainingSeconds=True), dict(remainingSeconds=601),
+                        dict(reason="timeout"), dict(source="none"), dict(status=""), dict(effect="rainbow")):
+            with self.subTest(invalid=invalid), self.assertRaises(ProtocolError):
+                ack["body"]["lightOutput"] = dict(self.output, **invalid)
+                self.host.accept(ack)
+            self.assertIsNone(self.host.light_output)
+        del ack["body"]["lightOutput"]
+        with self.assertRaises(ProtocolError):
+            self.host.accept(ack)
+
+    def test_legacy_welcome_and_malformed_capability(self):
+        del self.welcome["body"]["lightOutput"]
+        self.assertFalse(HostSession(self.welcome, TEST_LIMITS).light_output_supported)
+        self.welcome["body"]["lightOutput"] = 1
+        with self.assertRaises(ProtocolError):
+            HostSession(self.welcome, TEST_LIMITS)
+
+
 class LifecycleTests(unittest.TestCase):
+    def test_quota_range_negotiation_and_small_frame(self):
+        for value in (0, 100):
+            validate_snapshot(dict(snapshot(), weeklyRemaining=value), TEST_LIMITS)
+        for value in (-1, 101, 0.5, False, "12", None):
+            with self.assertRaises(ProtocolError):
+                validate_snapshot(dict(snapshot(), weeklyRemaining=value), TEST_LIMITS)
+        welcome = self.device.open(1)
+        welcome["body"]["weeklyQuota"] = 1
+        with self.assertRaises(ProtocolError):
+            HostSession(welcome, TEST_LIMITS)
+        body = snapshot()
+        message = envelope(self.host.boot, self.host.channel, self.host.session, self.host.next_seq, "snapshot", body)
+        self.host.limits = Limits(len(encode(message, TEST_LIMITS)), 16)
+        self.host.weekly_quota = True
+        request = self.host.prepare("snapshot", dict(body, weeklyRemaining=99))
+        self.assertEqual(request["body"], body)
+
     def setUp(self):
         self.device = DeviceSimulator(TEST_LIMITS, lease_ms=1000)
         self.host = HostSession(self.device.open(0), TEST_LIMITS)
@@ -170,6 +257,17 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(ack["ok"])
         self.assertEqual(ack["state"]["displayStatus"], "waitingApproval")
         self.assertEqual(self.device.applied_snapshots, 1)
+
+    def test_brightness_limit_is_optional_and_bounded(self):
+        welcome = self.device.open(1)
+        self.assertIsNone(HostSession(welcome, TEST_LIMITS).brightness_limit)
+        for limit in (0, 8, 16, 255):
+            welcome["body"]["brightnessLimit"] = limit
+            self.assertEqual(HostSession(welcome, TEST_LIMITS).brightness_limit, limit)
+        for limit in (None, True, -1, 256, "16"):
+            welcome["body"]["brightnessLimit"] = limit
+            with self.assertRaises(ProtocolError):
+                HostSession(welcome, TEST_LIMITS)
 
     def test_limits_negotiation_and_unsupported_operations(self):
         smaller = Limits(max_json_bytes=2048, max_sessions=2)

@@ -160,6 +160,38 @@ def validate_light(body):
     return body
 
 
+def validate_light_output(value, limit):
+    if value is None:
+        return None
+    fields = {"effect", "red", "green", "blue", "brightness"}
+    if not isinstance(value, dict) or set(value) != fields | {"owner", "source", "status", "reason", "remainingSeconds"}:
+        raise ProtocolError("invalid-light-output")
+    try:
+        validate_light({key: value[key] for key in fields})
+    except ProtocolError as error:
+        raise ProtocolError("invalid-light-output") from error
+    owner, source, status = value["owner"], value["source"], value["status"]
+    reason, remaining = value["reason"], value["remainingSeconds"]
+    if (owner not in ("local", "monitor", "off") or source not in ("usb", "wifi", "none")
+            or (status not in STATUSES if owner == "monitor" else status != "")
+            or (owner == "off") != (reason == "disconnect")
+            or (source == "none") != (reason == "boot")
+            or (reason in ("boot", "manual") and owner != "local")
+            or (reason == "profile" and owner != "monitor")):
+        raise ProtocolError("invalid-light-output")
+    if (type(remaining) is not int or not -1 <= remaining <= 600
+            or (remaining == 0) != (reason == "timeout")
+            or (reason in ("boot", "manual", "profile", "disconnect") and remaining != -1)):
+        raise ProtocolError("invalid-light-output")
+    off = value["effect"] == "off"
+    if (reason not in ("active", "boot", "manual", "profile", "disconnect", "zero-brightness", "black", "timeout")
+            or off != (reason != "active") or off != (value["brightness"] == 0)
+            or (limit is not None and value["brightness"] > limit)
+            or (value["effect"] in ("off", "rainbow") and any(value[key] for key in ("red", "green", "blue")))):
+        raise ProtocolError("invalid-light-output")
+    return value
+
+
 def default_monitor_profile():
     profiles = {status: dict(effect="centerExpand", red=0, green=255, blue=0, brightness=16) for status in STATUSES}
     profiles["working"].update(red=255, green=0)
@@ -179,9 +211,11 @@ def validate_monitor_profile(value):
 
 def validate_snapshot(body, limits):
     fields = {"revision", "validForMs", "sourceLiveness", "overallStatus", "sessions"}
-    if (set(body) - {"challengeSeq", "taskCards"} != fields
+    if (set(body) - {"challengeSeq", "taskCards", "weeklyRemaining"} != fields
             or body["sourceLiveness"] != "unverified"):
         raise ProtocolError("invalid-source-state")
+    if "weeklyRemaining" in body and (type(body["weeklyRemaining"]) is not int or not 0 <= body["weeklyRemaining"] <= 100):
+        raise ProtocolError("invalid-weekly-quota")
     if "challengeSeq" in body and (type(body["challengeSeq"]) is not int
                                    or not 1 <= body["challengeSeq"] <= MAX_SEQUENCE):
         raise ProtocolError("invalid-challenge")

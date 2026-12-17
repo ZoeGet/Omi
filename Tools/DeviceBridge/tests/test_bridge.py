@@ -390,6 +390,20 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(samples[-1]["delta"], dict(link_losses=0, filtered_link_gaps=1))
         self.assertEqual(health.report["lastProtocolCounters"]["filtered_link_gaps"], 5)
 
+    def test_pcb1_health_and_legacy_monitor_lines(self):
+        health = Health(4096)
+        health.feed(b"[SYS] alive ms=35786 mic=o")
+        health.feed(b"ff wifi=connected\r\n")
+        self.assertEqual(health.report['microphoneState'], 'off')
+        self.assertFalse(health.report['microphoneOk'])
+        health.feed(b"[LED] owner=monitor status=waitingApproval profile_revision=4 effect=5 brightness=16\n"
+                    b"[LED] owner=monitor status=other profile_revision=4 effect=5 brightness=16\n"
+                    b"[LED] owner=monitor effect=center_expand status=working brightness=16\n")
+        self.assertEqual(health.report['monitorLedTransitions'], {'waitingApproval': 1, 'working': 1})
+        health.feed(b"[SYS] mic=ok\n")
+        self.assertEqual(health.report['microphoneState'], 'ok')
+        self.assertTrue(health.report['microphoneOk'])
+
     def test_health_is_bounded_and_does_not_keep_raw_log(self):
         health = Health(4096)
         health.feed(b"x" * 5000 + b"\n[SYS] mic=ok\n[AUDIO] queued=0 dropped=0\n")
