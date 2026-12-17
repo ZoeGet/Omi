@@ -177,7 +177,10 @@ describe('USB desktop', () => {
     expect(commands()[1][1].message.body).toMatchObject({ effect: 'breathe', brightness: 9 });
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ brightnessLimit: 16, lightOutputSupported: true, lightOutput: { ...output, effect: 'breathe', reason: 'active', brightness: 9 } }));
     const power = screen.getByRole('switch', { name: '灯光开关' });
-    await waitFor(() => expect(power.getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => {
+      expect(power.getAttribute('aria-checked')).toBe('true');
+      expect(power.hasAttribute('disabled')).toBe(false);
+    });
     await user.click(power);
     expect(commands()[2][1].message.body.effect).toBe('off');
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, monitor());
