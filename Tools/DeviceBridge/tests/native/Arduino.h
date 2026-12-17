@@ -23,6 +23,7 @@ class FakeSerial {
   void append(const std::string& data) {
     for (unsigned char byte : data) input.push_back(byte);
   }
+  void println(const char* text) { output.append(text).push_back('\n'); }
   int printf(const char* format, ...) {
     char buffer[512];
     va_list arguments;

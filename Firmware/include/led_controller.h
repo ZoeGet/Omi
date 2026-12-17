@@ -7,7 +7,12 @@ namespace OmiPetLed {
 
 //  WS2812B 硬件映射常量 / WS2812B hardware mapping constants
 constexpr uint8_t kDataPin = 47;  //  WS2812B 数据引脚 / WS2812B data pin
-constexpr uint16_t kLedCount = 13;  //  原理图中的 LED2 至 LED14 / LED2 through LED14 in the schematic
+#if OMIPET_RAINBOW_TEST
+constexpr uint8_t kPcb1BrightnessLimit = 16;  //  日常版和彩虹测试版共用上限 / Shared ceiling for daily and rainbow builds
+#else
+constexpr uint8_t kPcb1BrightnessLimit = 8;  //  新板低亮验收上限 / Brightness ceiling during PCB_1 low-output validation
+#endif
+constexpr uint16_t kLedCount = 15;  //  当前原理图中的 LED1 至 LED15 / LED1 through LED15 in the current schematic
 
 //  只负责 NeoPixel 缓存、亮度和总线发送 / Own only the NeoPixel buffer, brightness, and bus output
 class Strip {
@@ -16,7 +21,7 @@ class Strip {
   Strip();
   //  初始化硬件并保存应用层亮度 / Initialize hardware and store application-level brightness
   void begin(uint8_t brightness = 64);
-  //  清空缓存并按需立即发送 / Clear the buffer and optionally transmit immediately
+  //  立即清灯会重置关灯计时，仅清缓存不会 / An immediate clear resets the cutoff, a buffer-only clear does not
   void clear(bool update = true);
   //  将缓存发送到 WS2812B / Transmit the buffer to WS2812B
   void show();
@@ -59,6 +64,21 @@ enum class EffectMode : uint8_t {
   Off,
 };
 
+#if OMIPET_LIGHT_READBACK
+//  主循环上次仲裁结果与独立关灯保护的只读快照 / Read-only snapshot of loop arbitration and the independent cutoff
+struct LightOutput {
+  const char* owner = "local";
+  const char* source = "none";
+  const char* status = "";
+  const char* reason = "boot";
+  EffectMode effect = EffectMode::Off;
+  uint8_t red = 0, green = 0, blue = 0, brightness = 0;
+  int32_t remainingSeconds = -1;
+};
+bool readLightOutput(LightOutput& output);
+bool readLightTimer(int32_t& remainingSeconds);
+#endif
+
 //  只负责颜色状态、时间轴和动画渲染 / Own only color state, timelines, and animation rendering
 class EffectController {
  public:
@@ -94,6 +114,9 @@ class EffectController {
   void setOff();
   //  获取当前动画模式 / Get current animation mode
   EffectMode mode() const;
+#if OMIPET_LIGHT_READBACK
+  void readEffect(LightOutput& output) const;
+#endif
 
  private:
   //  根据模式选择对应的渲染函数 / Select the renderer for the current mode

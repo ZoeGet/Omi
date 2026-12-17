@@ -2,9 +2,140 @@
 
 #include <algorithm>
 #include <cmath>
+#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+#include <driver/rmt.h>
+#if OMIPET_LED_TEST_TIMER
+#include <freertos/semphr.h>
+#endif
+#endif
 
 namespace OmiPetLed {
 namespace {
+
+#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+constexpr rmt_channel_t kLedRmtChannel = RMT_CHANNEL_0;
+constexpr uint32_t kLedRmtClockHz = 40000000;
+constexpr uint16_t kLedResetUs = 320;
+bool gLedRmtReady = false;
+
+void beginLedRmt() {
+  rmt_config_t config{};
+  config.rmt_mode = RMT_MODE_TX;
+  config.channel = kLedRmtChannel;
+  config.gpio_num = static_cast<gpio_num_t>(kDataPin);
+  config.mem_block_num = 1;
+  config.clk_div = 2;
+  config.tx_config.idle_output_en = true;
+  config.tx_config.idle_level = RMT_IDLE_LEVEL_LOW;
+
+  esp_err_t status = rmt_config(&config);
+  if (status == ESP_OK) status = rmt_driver_install(kLedRmtChannel, 0, 0);
+  uint32_t clockHz = 0;
+  if (status == ESP_OK) status = rmt_get_counter_clock(kLedRmtChannel, &clockHz);
+  gLedRmtReady = status == ESP_OK && clockHz == kLedRmtClockHz;
+  Serial.printf("[LED-RMT] gpio=%u clock=%lu init=%s ready=%u cap=%u\n",
+                static_cast<unsigned>(kDataPin), static_cast<unsigned long>(clockHz),
+                esp_err_to_name(status), static_cast<unsigned>(gLedRmtReady),
+                static_cast<unsigned>(kPcb1BrightnessLimit));
+  if (gLedRmtReady) delayMicroseconds(kLedResetUs);
+}
+
+void sendLedRmt(const uint8_t* grb) {
+  if (!gLedRmtReady || !grb) return;
+  //  40 MHz 下每拍 25 ns，沿用实测 0/1 码时序 / At 40 MHz each tick is 25 ns; use the verified zero and one timings
+  rmt_item32_t zero{}, one{};
+  zero.level0 = one.level0 = 1;
+  zero.duration0 = 12;  //  300 ns 高 / 300 ns high
+  zero.duration1 = 38;  //  950 ns 低 / 950 ns low
+  one.duration0 = 26;   //  650 ns 高 / 650 ns high
+  one.duration1 = 24;   //  600 ns 低 / 600 ns low
+
+  constexpr size_t byteCount = kLedCount * 3U;
+  constexpr size_t bitCount = byteCount * 8U;
+  static rmt_item32_t frame[bitCount + 1];
+  auto* item = frame;
+  for (size_t i = 0; i < byteCount; ++i) {
+    for (unsigned mask = 0x80; mask != 0; mask >>= 1) {
+      *item++ = (grb[i] & mask) != 0 ? one : zero;
+    }
+  }
+  frame[bitCount].duration0 = frame[bitCount].duration1 =
+      kLedResetUs * (kLedRmtClockHz / 1000000) / 2;
+
+  const esp_err_t written = rmt_write_items(kLedRmtChannel, frame, bitCount + 1, false);
+  const esp_err_t done = written == ESP_OK ? rmt_wait_tx_done(kLedRmtChannel, pdMS_TO_TICKS(100)) : written;
+  if (done != ESP_OK) {
+    if (written == ESP_OK) rmt_tx_stop(kLedRmtChannel);
+    gLedRmtReady = false;
+    pinMode(kDataPin, OUTPUT);
+    digitalWrite(kDataPin, LOW);
+    Serial.printf("[LED-RMT] write=%s done=%s output=stopped\n",
+                  esp_err_to_name(written), esp_err_to_name(done));
+  }
+}
+
+#if OMIPET_LED_TEST_TIMER
+//  独立任务与主循环串行使用 RMT，主循环卡顿时仍可发送黑帧 / Serialize RMT access so a separate task can blank LEDs during a loop stall
+#if OMIPET_PCB1_DAILY || OMIPET_BOOT_RAINBOW_10MIN
+constexpr uint32_t kTestDurationMs = 600000;
+#else
+constexpr uint32_t kTestDurationMs = 300000;
+#endif
+SemaphoreHandle_t gTestMutex = nullptr;
+bool gTestActive = false;
+bool gTestExpired = false;
+uint32_t gTestStartMs = 0;
+constexpr uint8_t kBlackFrame[kLedCount * 3U] = {};
+
+void enforceTestDeadline() {
+  if (!gTestActive || millis() - gTestStartMs < kTestDurationMs) return;
+  gTestActive = false;
+  gTestExpired = true;
+  sendLedRmt(kBlackFrame);
+  Serial.printf("[LED-TEST] timeout elapsed_ms=%lu black_tx=%u\n",
+                static_cast<unsigned long>(millis() - gTestStartMs),
+                static_cast<unsigned>(gLedRmtReady));
+}
+
+void testDeadlineTask(void*) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+    xSemaphoreTake(gTestMutex, portMAX_DELAY);
+    enforceTestDeadline();
+    xSemaphoreGive(gTestMutex);
+  }
+}
+
+void beginTimedTest() {
+  gTestMutex = xSemaphoreCreateMutex();
+  if (!gTestMutex || xTaskCreate(testDeadlineTask, "led_cutoff", 3072, nullptr, 2, nullptr) != pdPASS) {
+    if (gTestMutex) vSemaphoreDelete(gTestMutex);
+    gTestMutex = nullptr;
+    sendLedRmt(kBlackFrame);
+    Serial.println("[LED-TEST] timer=failed output=disabled");
+    return;
+  }
+  Serial.printf("[LED-TEST] timer=ready limit_ms=%lu\n", static_cast<unsigned long>(kTestDurationMs));
+}
+
+void sendTimedFrame(const uint8_t* grb, bool explicitOff = false) {
+  if (!gTestMutex || !grb) return;
+  xSemaphoreTake(gTestMutex, portMAX_DELAY);
+  enforceTestDeadline();
+  //  只有明确关灯才解除锁定，动画过零和调光共用原期限 / Only explicit off resets the latch; animation troughs and dimming keep the deadline
+  if (explicitOff) {
+    gTestActive = gTestExpired = false;
+  } else if (!gTestActive && !gTestExpired &&
+             !std::equal(grb, grb + sizeof(kBlackFrame), kBlackFrame)) {
+    gTestStartMs = millis();
+    gTestActive = true;
+    Serial.println("[LED-TEST] timer=armed");
+  }
+  if (!gTestExpired) sendLedRmt(grb);
+  xSemaphoreGive(gTestMutex);
+}
+#endif
+#endif
 
 //  所有动画参数集中放在这里，便于调节速度、柔和度和最低亮度 / Keep animation tuning parameters together for speed, softness, and minimum brightness
 //  每 12 ms 最多发送一帧，约等于 83 FPS；动画不依赖 loop() 执行次数 / Send at most one frame every 12 ms, about 83 FPS; animation does not depend on loop count
@@ -97,14 +228,20 @@ static uint8_t applyBrightness(uint8_t component, uint8_t brightness) {
       (static_cast<uint16_t>(component) * brightness + 127U) / 255U);
 }
 
-//  创建底层 NeoPixel 对象：13 颗灯、GPIO47、GRB 顺序、800 kHz 协议 / Create the NeoPixel object: 13 LEDs, GPIO47, GRB order, and 800 kHz protocol
+//  创建底层 NeoPixel 对象：15 颗灯、GPIO47、GRB 顺序、800 kHz 协议 / Create the NeoPixel object: 15 LEDs, GPIO47, GRB order, and 800 kHz protocol
 Strip::Strip() : pixels_(kLedCount, kDataPin, NEO_GRB + NEO_KHZ800) {}
 
 //  初始化 WS2812B 外设并保存应用层亮度 / Initialize the WS2812B peripheral and store application-level brightness
 void Strip::begin(uint8_t brightness) {
   //  禁用 NeoPixel 内部缩放，所有颜色都由本类完整写入后再发送 / Disable NeoPixel's internal scaling; this class writes every complete frame before transmission
   pixels_.begin();
-  brightness_ = brightness;
+#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+  beginLedRmt();
+#if OMIPET_LED_TEST_TIMER
+  beginTimedTest();
+#endif
+#endif
+  setBrightness(brightness);
   pixels_.setBrightness(255);
   //  上电先清空缓存并发送黑帧，避免灯带保留上一次的随机状态 / Clear and transmit a black frame at boot to avoid stale or random LED state
   clear(false);
@@ -116,20 +253,37 @@ void Strip::clear(bool update) {
   //  clear() 只修改 RAM 缓存；update=true 时才立即把黑帧发送到灯带 / clear() changes only the RAM buffer; update=true also immediately sends the black frame
   pixels_.clear();
   if (update) {
+#if OMIPET_LED_TEST_TIMER
+    sendTimedFrame(kBlackFrame, true);
+#else
     show();
+#endif
   }
 }
 
 //  把当前缓存发送到灯带硬件 / Transmit the current buffer to the strip hardware
 void Strip::show() {
   //  将当前缓存一次性发送给 WS2812B；动画每帧只在这里真正更新硬件 / Transmit the complete buffer to WS2812B; this is the only hardware update per animation frame
+#if OMIPET_LED_TEST_TIMER
+  sendTimedFrame(pixels_.getPixels());
+#elif OMIPET_PCB1 && !OMIPET_RMT_BLACK
+  sendLedRmt(pixels_.getPixels());
+#elif !OMIPET_RMT_BLACK
   pixels_.show();
+#endif
 }
 
 //  更新应用层保存的全局亮度 / Update the application-level global brightness
 void Strip::setBrightness(uint8_t brightness) {
   //  只保存亮度，不改写 NeoPixel 内部缓存，避免反复缩放造成颜色失真 / Store brightness without rewriting NeoPixel RAM, preventing repeated scaling from distorting colors
+#if OMIPET_RMT_BLACK
+  (void)brightness;
+  brightness_ = 0;
+#elif OMIPET_PCB1
+  brightness_ = std::min(brightness, kPcb1BrightnessLimit);
+#else
   brightness_ = brightness;
+#endif
 }
 
 //  返回当前全局亮度值 / Return the current global brightness value
@@ -300,9 +454,53 @@ void EffectController::setOff() {
 //  返回当前动效模式 / Return the current effect mode
 EffectMode EffectController::mode() const { return mode_; }
 
+#if OMIPET_LIGHT_READBACK
+bool readLightTimer(int32_t& remainingSeconds) {
+  //  不等待发帧、不触发或重置截止时间 / Never wait on transmission, trigger the cutoff or reset the deadline
+  if (!gTestMutex || xSemaphoreTake(gTestMutex, 0) != pdTRUE) return false;
+  const bool ready = gLedRmtReady;
+  const bool expired = gTestExpired;
+  const bool active = gTestActive;
+  const uint32_t elapsed = millis() - gTestStartMs;
+  xSemaphoreGive(gTestMutex);
+  if (!ready || (active && elapsed >= kTestDurationMs)) return false;
+  remainingSeconds = expired ? 0 : -1;
+  if (active) remainingSeconds = (kTestDurationMs - elapsed + 999U) / 1000U;
+  return true;
+}
+
+void EffectController::readEffect(LightOutput& output) const {
+  if (mode_ == EffectMode::Off) return;
+  const uint8_t brightness = strip_.brightness();
+  if (!brightness) {
+    output.reason = "zero-brightness";
+    return;
+  }
+  //  以基础色判断可见性，避免将呼吸暗帧当作关灯 / Use base color so a breathing trough is not mistaken for off
+  if (mode_ != EffectMode::Rainbow) {
+    if (!applyBrightness(std::max(red_, std::max(green_, blue_)), brightness)) {
+      output.reason = "black";
+      return;
+    }
+    output.red = red_;
+    output.green = green_;
+    output.blue = blue_;
+  }
+  output.effect = mode_;
+  output.brightness = brightness;
+  output.reason = "active";
+}
+#endif
+
 //  保存新模式并重置动画起始时间 / Store the new mode and reset its animation start time
 void EffectController::selectMode(EffectMode mode) {
   //  每次切换模式都从 0 ms 重新开始，避免新动画接着旧动画的半途位置运行 / Restart each timeline at 0 ms so a new effect does not inherit the old effect's midpoint
+#if OMIPET_PCB1 && !OMIPET_RAINBOW_TEST
+  if (mode == EffectMode::Rainbow) {
+    mode = EffectMode::Off;
+    Serial.println("[LED] rainbow=held-for-validation");
+  }
+#endif
   mode_ = mode;
   modeStartedAtMs_ = millis();
   lastFrameAtMs_ = 0;
@@ -355,7 +553,7 @@ void EffectController::renderRainbow(uint32_t elapsedMs) {
   //  基础色相随时间移动；每颗灯再叠加空间偏移，形成流动彩虹 / Move the base hue over time and add a spatial offset to create a flowing rainbow
   const uint8_t baseHue = static_cast<uint8_t>(phase * 256.0F);
   for (uint16_t index = 0; index < kLedCount; ++index) {
-    //  按灯珠位置均匀分布色相，避免 13 颗灯显示成同一种颜色 / Distribute hue evenly across the 13 LEDs instead of showing one color everywhere
+    //  按灯珠位置均匀分布色相 / Distribute hue evenly across all LEDs
     const uint8_t offset = static_cast<uint8_t>(
         (static_cast<uint16_t>(index) * 256U) / kLedCount);
     strip_.setPixelHSV(index, static_cast<uint8_t>(baseHue + offset), 255, 255);
@@ -400,7 +598,7 @@ void EffectController::renderCenterExpand(uint32_t elapsedMs) {
   //  计算中心对称的动画相位，中心和最外侧分别对应半径 0 和最大半径 / Calculate a center-symmetric phase where radius 0 is center and maximum radius is the edge
   const float phase = static_cast<float>(elapsedMs % kCenterExpandCycleMs) /
                       static_cast<float>(kCenterExpandCycleMs);
-  //  13 颗灯的几何中心位于索引 6；最大半径约为 6 个灯珠间距 / The geometric center of 13 LEDs is index 6; maximum radius is about six LED spacings
+  //  根据灯珠数量计算几何中心和最大半径 / Derive the geometric center and maximum radius from the LED count
   const float maximumRadius = static_cast<float>(kLedCount - 1U) * 0.5F;
   //  线性半径从中心走到边缘再立即反向，避免中心和边缘停顿 / Linear radius travels center-to-edge and reverses immediately to avoid pauses
   const float pingPong = phase < 0.5F ? phase * 2.0F : (1.0F - phase) * 2.0F;
@@ -425,8 +623,7 @@ void EffectController::renderCenterExpand(uint32_t elapsedMs) {
 //  清空缓存并发送黑帧，确保灯带真正熄灭 / Clear the buffer and transmit black so the strip is actually off
 void EffectController::renderOff() {
   //  先清理缓存，再发送黑帧，确保灯珠实际熄灭 / Clear the buffer first, then transmit a black frame so the LEDs actually turn off
-  strip_.clear(false);
-  strip_.show();
+  strip_.clear();
 }
 
 //  全局硬件对象和动画控制器；控制器引用 strip，不复制或重新拥有硬件缓存 / Global hardware object and effect controller; the controller references strip without copying or owning its buffer

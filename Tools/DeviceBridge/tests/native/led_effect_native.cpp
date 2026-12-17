@@ -11,6 +11,19 @@ int main() {
   OmiPetLed::EffectController monitor(strip);
   strip.begin(16);
   local.begin();
+  local.setRainbow();
+  assert(strip.pixels().getPixelColor(0) == 0x100000);
+  for (uint16_t i = 1; i < OmiPetLed::kLedCount; ++i) {
+    assert(strip.pixels().getPixelColor(i) != 0);
+    assert(strip.pixels().getPixelColor(i) != strip.pixels().getPixelColor(i - 1));
+  }
+  gNowMs += 3600;
+  local.update();
+  assert(strip.pixels().getPixelColor(0) == 0x001010);
+  gNowMs += 3600;
+  local.update();
+  assert(strip.pixels().getPixelColor(0) == 0x100000);
+  std::puts("PASS rainbow_full_strip_and_cycle");
   local.setSweep();
   local.setColor(0, 0, 255);
   assert(local.mode() == OmiPetLed::EffectMode::Sweep);
