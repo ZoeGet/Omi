@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@fluentui/react-components';
 import type { useDevice } from './backend';
-import { animatedLight, previewPixel } from './lightPreview';
+import { animatedLight, ledCount, previewPixel } from './lightPreview';
 
 export type Device = ReturnType<typeof useDevice>;
 
@@ -48,7 +48,7 @@ export function LightStrip({ color, off = false, effect = 'solid', brightness = 
     };
   }, [effect, dark]);
   return <div className="light-strip" aria-label={dark ? '灯带预览：关闭' : `灯带预览：${effect === 'rainbow' ? '彩虹' : color}`} data-effect={effect}>
-    {Array.from({ length: 13 }, (_, index) => {
+    {Array.from({ length: ledCount }, (_, index) => {
       const pixel = previewPixel(effect, index, elapsed);
       const pixelColor = effect === 'rainbow' ? `hsl(${pixel.hue} 100% 50%)` : color;
       //  屏幕预览保留可见底光，低设备亮度不直接等于低透明度 / Keep a visible preview floor instead of mapping low device brightness directly to opacity
@@ -64,9 +64,13 @@ export function SettingRow({ title, description, children }: { title: string; de
     <div className="setting-control">{children}</div></div>;
 }
 
-export function ColorField({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (color: string) => void }) {
-  return <label className={`color-picker ${disabled ? 'disabled' : ''}`}><input type="color" aria-label={label} value={value}
-    disabled={disabled} onChange={event => onChange(event.target.value.toUpperCase())} /><span>{value}</span></label>;
+export function ColorField({ label, value, disabled, rainbow, onChange }: { label: string; value: string; disabled: boolean; rainbow: boolean; onChange: (color: string) => void }) {
+  const locked = disabled || rainbow;
+  return <label className={`color-picker ${locked ? 'disabled' : ''}`}>
+    <input type="color" aria-label={label} value={value} disabled={locked} className={rainbow ? 'rainbow-color' : undefined}
+      onChange={event => { if (!locked) onChange(event.target.value.toUpperCase()); }} />
+    <span>{rainbow ? '彩虹自动变色' : value}</span>
+  </label>;
 }
 
 export const effectLabels: Record<string, string> = { solid: '常亮', rainbow: '彩虹', breathe: '呼吸灯', sweep: '跑马灯', centerExpand: '扩散灯', off: '关闭灯光' };

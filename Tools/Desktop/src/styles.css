@@ -48,6 +48,12 @@ p { margin: 0; font-size: 13px; line-height: 1.7; }
 .muted { color: var(--muted); }
 .overview-grid, .lighting-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; max-width: 1280px; margin: auto; align-items: start; }
 .overview-grid { align-items: stretch; }
+.weekly-quota { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.weekly-quota span { color: var(--muted); font-size: 12px; }
+.light-readback { max-width: 1280px; margin: 0 auto 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.light-readback strong { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.light-readback i { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 50%; }
+.light-countdown { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--accent); }
 .card { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 22px; background: var(--surface); }
 .module-heading { margin-bottom: 18px; }
 .caption { color: var(--muted); font-size: 12px; margin-top: 5px; }
@@ -92,10 +98,13 @@ p { margin: 0; font-size: 13px; line-height: 1.7; }
 .light-editor>.fui-Slider { width: 100%; }
 .field-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 13px; font-size: 13px; }
 .field-title strong { font-weight: 500; }
+.shell { --rainbow-swatch: linear-gradient(125deg, #ff4757, #ffca28 25%, #21c681 48%, #3898ff 70%, #b050ee); }
 .color-picker { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .color-picker input { width: 35px; height: 29px; border: 1px solid var(--line); border-radius: 4px; padding: 2px; background: var(--bg); cursor: pointer; }
 .color-picker.disabled { opacity: .5; }
 .color-picker.disabled input { cursor: default; }
+.color-picker input.rainbow-color { background: var(--rainbow-swatch); }
+.color-picker input.rainbow-color::-webkit-color-swatch { opacity: 0; }
 .swatches { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 12px; padding: 8px 4px; }
 .swatches button { border: 1px solid var(--line); width: 100%; aspect-ratio: 1; max-height: 38px; border-radius: 8px; padding: 0; cursor: pointer; }
 .swatches button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 3px; }

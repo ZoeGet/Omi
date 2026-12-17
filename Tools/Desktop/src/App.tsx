@@ -4,6 +4,7 @@ import { Home20Regular, Lightbulb20Regular, PlugConnected20Regular, Settings20Re
   Pulse20Regular, Link20Regular, ShieldCheckmark20Regular } from '@fluentui/react-icons';
 import { useDevice } from './backend';
 import { Overview } from './Overview';
+import { LightReadback } from './LightReadback';
 import { LocalLights, type LightDraft } from './LocalLights';
 import { MonitorLights } from './MonitorLights';
 import { Pairing, Diagnostics, Settings } from './DevicePages';
@@ -11,6 +12,7 @@ import { useAppTheme } from './theme';
 import type { Device } from './Surface';
 import { SidebarResize } from './SidebarResize';
 import { MonitorSetup } from './MonitorSetup';
+import { version } from '../package.json';
 import appIcon from '../src-tauri/icons/256x256.png';
 
 const pages = [
@@ -42,7 +44,9 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
     }
   }
   const [sidebarWidth, setSidebarWidth] = useState(216);
-  const [light, setLight] = useState<LightDraft>({ color: '#FFFFFF', brightness: 16, effect: 'rainbow' });
+  const [draft, setLight] = useState<LightDraft>({ color: '#FFFFFF', brightness: 16, effect: 'rainbow' });
+  const limit = device.snapshot.brightnessLimit;
+  const light = { ...draft, brightness: Math.min(draft.brightness, limit ?? 255) };
   const [lightEdited, setLightEdited] = useState(false);
   const heading = pages.find(item => item.id === page)!;
   const active = device.ready && device.connected && !device.busy;
@@ -62,7 +66,7 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
           <section className="sidebar-device" aria-label="当前设备连接"><span className="sidebar-device-icon"><PlugConnected20Regular /></span><div>
             <strong><i className={device.connected ? 'connection-dot online' : 'connection-dot'} />{device.demo ? '模拟设备' : device.connected ? 'Omi 已连接' : '等待设备连接'}</strong>
             <small>{device.connected ? `${device.demo ? '演示模式' : device.transport === 'wifi' ? 'Wi-Fi' : 'USB'} · ${connectionMode}` : 'USB / Wi-Fi'}</small>
-          </div></section><span className="pilot-label">OMI · V1.0.1</span></div>
+          </div></section><span className="pilot-label">OMI · V{version}</span></div>
       </aside>
       <SidebarResize width={sidebarWidth} change={setSidebarWidth} />
       <div className="workspace">
@@ -71,14 +75,17 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
           <span><i className={device.connected ? 'connection-dot online' : 'connection-dot'} />{device.busy ? '处理中…' : device.connected ? '已连接' : '未连接'}</span>
         </div></header>
         <main key={page} id="page-content"><div className="page-heading"><div><h1>{heading.title}</h1><p>{heading.caption}</p></div>
-          {page !== 'pairing' && <span className="policy-label"><ShieldCheckmark20Regular />{device.demo ? '模拟设备' : '语音优先'}</span>}</div>
+          {page !== 'pairing' && <span className="policy-label"><ShieldCheckmark20Regular />{device.demo ? '模拟设备' : limit != null ? `亮度上限 ${limit}/255` : device.snapshot.health?.microphoneState === 'ok' ? '语音优先' : '设备控制'}</span>}</div>
           {device.monitorUpdate && device.monitorUpdate.state !== 'ready' && <section role="alert" className="card monitor-update-notice">
             <h2>Codex 监控需要确认</h2><p>{device.monitorUpdate.message}</p>
             <div className="button-row"><Button onClick={() => setPage('settings')}>查看监控设置</Button></div>
           </section>}
+          {device.connected && !device.demo && ['overview', 'lights', 'monitor-lights'].includes(page) &&
+            <LightReadback snapshot={device.snapshot} />}
           {page === 'overview' && <>{!setupChecked && !device.demo && <MonitorSetup device={device} firstRun completed={dismissSetup} />}<Overview device={device} light={light} navigate={setPage} /></>}
           {page === 'lights' && <LocalLights device={device} draft={light} edited={lightEdited} change={value => { setLight(value); setLightEdited(true); }} />}
           {page === 'monitor-lights' && <MonitorLights key={`${device.endpoint}-${device.connected}`} profile={device.snapshot.monitorProfile}
+            brightnessLimit={device.snapshot.brightnessLimit}
             enabled={active && Boolean(device.snapshot.state)} connected={device.connected} supported={Boolean(device.snapshot.operations?.includes('monitorProfile'))}
             demo={device.demo} save={profile => void device.send('monitor-profile', profile)} read={() => void device.send('monitor-profile-read')} />}
           {page === 'pairing' && <Pairing device={device} navigate={setPage} />}

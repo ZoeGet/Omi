@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export type Light = { effect: string; red: number; green: number; blue: number; brightness: number };
+export type LightOutput = Light & {
+  owner: 'local' | 'monitor' | 'off'; source: 'usb' | 'wifi' | 'none'; status: string;
+  reason: 'active' | 'boot' | 'manual' | 'profile' | 'disconnect' | 'zero-brightness' | 'black' | 'timeout';
+  remainingSeconds: number;
+};
 export type Port = { device: string; description: string };
 export type Settings = { port: string; root: string; bindings: string };
 export type MonitorProfile = { revision: number; profiles: Record<string, Light> };
@@ -9,10 +14,13 @@ export type MonitorUpdate = { state: string; message: string };
 type RequestBody = Settings | Light | MonitorProfile | { address: string; code?: string; previous?: string }
   | { address: string; version: string; confirmed: true } | { images: string[] } | null;
 export type Snapshot = {
+  weeklyQuotaSupported?: boolean; weeklyQuota?: { remaining: number; resetsAt: number | null } | null;
+  lightOutputSupported?: boolean; lightOutput?: LightOutput | null; lightOutputAt?: number | null;
   monitorSource?: { state: string; reasons: string[] }; taskScreenSupported?: boolean;
   state: { mode: string; displayStatus: string; monitorOutput?: string; leaseActive: boolean } | null;
   monitorRequested: boolean; monitorLights: boolean; monitorGreenOff: boolean; operations: string[];
   monitorProfile?: MonitorProfile | null;
+  brightnessLimit?: number | null;
   lastLight: Light | null; diagnostics: Record<string, number>; health: Record<string, unknown>;
 };
 export type WorkerEvent = Partial<Snapshot> & {
@@ -41,6 +49,8 @@ export const pairingStatusText: Record<string, string> = {
   unknown: '尚未确认设备配对状态，请检查地址、网络或其他电脑是否占用连接后重新检测。',
 };
 const errors: Record<string, string> = {
+  'invalid-light-output': '灯光回读数据异常，已清除上次读数。',
+  'missing-light-output': '设备心跳缺少灯光状态，等待重新连接。',
   'monitor-profile-not-supported': '当前固件不支持保存监控灯效，请升级固件。',
   'monitor-profile-conflict': '设备配置已被其他连接修改，请重新读取后再保存。',
   'monitor-profile-save-failed': '设备存储写入失败，监控灯效未确认保存。',
@@ -111,7 +121,7 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
           : event.error!);
         break;
       case 'update-error':
-        state = { ...state, snapshot: { ...state.snapshot, state: null } };
+        state = { ...state, snapshot: { ...state.snapshot, state: null, lightOutput: null, lightOutputAt: null, weeklyQuota: null } };
         if (state.notice !== errorText(event.error!)) state = log(state, errorText(event.error!));
         break;
       case 'connection-error':

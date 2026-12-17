@@ -2,18 +2,24 @@ import { useEffect, useState } from 'react';
 import { Button, Select, Switch, Tab, TabList } from '@fluentui/react-components';
 import { ArrowRight20Regular, ArrowSync20Regular } from '@fluentui/react-icons';
 import { Card, LightStrip, effectLabels, type Device } from './Surface';
-import { lightColor, lightDescription } from './MonitorLights';
+import { lightColor, lightSwatch, lightDescription } from './MonitorLights';
 import type { LightDraft } from './LocalLights';
 
 export function Overview({ device, light, navigate }: { device: Device; light: LightDraft; navigate: (page: string) => void }) {
   const { connected, busy, snapshot, settings } = device;
   const monitoring = Boolean(snapshot.monitorRequested);
   const confirmed = snapshot.state;
+  const readback = connected && snapshot.lightOutputSupported;
+  const output = confirmed && snapshot.lightOutput;
   const local = connected && !monitoring && confirmed?.mode === 'local';
   const active = device.ready && connected && !busy;
   const monitorReady = snapshot.monitorLights && snapshot.monitorGreenOff;
   const monitorConnected = monitoring && confirmed?.monitorOutput === 'connected';
+  const weekly = monitorConnected ? snapshot.weeklyQuota : null;
   const saved = snapshot.monitorProfile?.profiles;
+  const microphoneOn = snapshot.health?.microphoneState === 'ok';
+  const profile = saved?.[confirmed?.displayStatus ?? 'unknown'];
+  const monitorBrightness = Math.min(profile?.brightness ?? 16, snapshot.brightnessLimit ?? 255);
   const canConfigure = device.ready && !connected && !busy;
   const [connectionType, setConnectionType] = useState<'usb' | 'wifi'>(device.transport ?? 'usb');
   const [wirelessDevices, setWirelessDevices] = useState<{ address: string; confirmed: boolean; pendingRepair?: boolean }[]>([]);
@@ -54,9 +60,9 @@ export function Overview({ device, light, navigate }: { device: Device; light: L
   const display = device.reconnecting ? { title: '正在重连', color: '#dba32c', note: device.notice }
     : !connected ? { title: device.connectionError ? '需要手动连接' : '等待连接', color: '#8a8a8a', note: device.connectionError ?? '连接设备后显示实际状态' }
     : !confirmed || monitoring && !monitorConnected ? { title: '连接中断', color: '#8a8a8a', note: '设备检测到断联后关灯，等待重新连接' }
-    : !monitoring ? { title: '本地灯光', color: '#3987c6', note: '灯光由手动设置或语音控制' }
-    : (() => { const base = defaults[confirmed.displayStatus] ?? defaults.unknown; const p = saved?.[confirmed.displayStatus];
-      return p ? { ...base, color: lightColor(p), note: lightDescription(p) } : base; })();
+    : !monitoring ? { title: '本地灯光', color: '#3987c6', note: microphoneOn ? '灯光由手动设置或语音控制' : '在灯光与灯效页手动设置' }
+    : (() => { const base = defaults[confirmed.displayStatus] ?? defaults.unknown;
+      return profile ? { ...base, color: lightSwatch(profile), note: lightDescription({ ...profile, brightness: monitorBrightness }) } : base; })();
   return <div className="overview-grid">
     <Card title="设备连接" caption="选择 USB 直连或 Wi-Fi，连接后可控制灯光与 Codex 监控" className="connection-module">
       <div className="connection-content"><div className="connection-summary"><span className="module-symbol">{connected ? device.transport === 'wifi' ? 'WI-FI' : 'USB' : 'USB / WI-FI'}</span>
@@ -85,22 +91,32 @@ export function Overview({ device, light, navigate }: { device: Device; light: L
         </div></div>
     </Card>
     <Card title="控制模式" caption="选择本地控制，或跟随 Codex 状态">
-      <div className="mode-list">{([['local', '本地灯光', '手动设置与语音控制'], ['monitor', 'Codex 监控', '跟随任务运行与等待状态']] as const).map(([key, text, note]) =>
+      <div className="mode-list">{([['local', '本地灯光', microphoneOn ? '手动设置与语音控制' : '手动设置颜色、亮度和灯效'], ['monitor', 'Codex 监控', '跟随任务运行与等待状态']] as const).map(([key, text, note]) =>
         <div className="mode-row" key={key}><div><strong>{text}</strong><small>{note}</small></div>
           <Switch checked={Boolean(key === 'local' ? local : monitorConnected)} disabled={!active || key === 'monitor' && !monitorReady}
             onChange={() => void device.send(key)} aria-label={text} /></div>)}</div>
       {connected && !monitorReady && <p className="module-note">当前固件不支持监控灯光规则。</p>}
     </Card>
     <Card title="监控状态" caption={device.transport === 'wifi' ? '本连接已确认状态；同时监控时 USB 优先' : '最近一次设备确认的状态'}>
-      <div className="status-display"><span className="status-indicator" style={{ backgroundColor: display.color }} /><div><h3 role="status">{display.title}</h3><p>{display.note}</p></div></div>
-      <div className="legend">{(['idle', 'working', 'waitingApproval'] as const).map(key => <span key={key}><i style={{ backgroundColor: saved?.[key] ? lightColor(saved[key]) : defaults[key].color }} />{defaults[key].title}</span>)}</div>
+      <div className="status-display"><span className="status-indicator" style={{ background: display.color }} /><div><h3 role="status">{display.title}</h3><p>{display.note}</p></div></div>
+      {monitoring && snapshot.weeklyQuotaSupported && <div className="weekly-quota">
+        <strong>本周剩余 {weekly?.remaining ?? '--'}%</strong>
+        {weekly?.resetsAt && <span>{new Date(weekly.resetsAt * 1000).toLocaleString('zh-CN', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+        })} 重置</span>}
+      </div>}
+      <div className="legend">{(['idle', 'working', 'waitingApproval'] as const).map(key => <span key={key}><i style={{ background: saved?.[key] ? lightSwatch(saved[key]) : defaults[key].color }} />{defaults[key].title}</span>)}</div>
     </Card>
-    <Card title="灯光预览" caption="编辑值，不是设备实时灯光读回" className="preview-module">
-      <LightStrip color={monitoring ? display.color : light.color}
-        effect={monitoring ? saved?.[confirmed?.displayStatus ?? 'unknown']?.effect ?? 'centerExpand' : light.effect}
-        brightness={monitoring ? saved?.[confirmed?.displayStatus ?? 'unknown']?.brightness ?? 16 : light.brightness}
-        off={!connected || !confirmed || monitoring && !monitorConnected} />
-      <div className="preview-caption"><span className="muted">{monitoring ? display.note : `${effectLabels[light.effect]} · ${light.effect === 'rainbow' ? '独立彩虹色谱' : light.color} · 亮度 ${Math.round(light.brightness / 255 * 100)}%`}</span>
+    <Card title="灯光预览" caption={readback ? '根据设备最近一次心跳模拟灯效' : '根据编辑值或监控规则模拟灯效'} className="preview-module">
+      {readback ? output
+        ? <LightStrip color={lightColor(output)} effect={output.effect} brightness={output.brightness} />
+        : <p className="muted">暂无设备灯效数据</p>
+        : <LightStrip color={monitoring ? display.color : light.color}
+        effect={monitoring ? profile?.effect ?? 'centerExpand' : light.effect}
+        brightness={monitoring ? monitorBrightness : light.brightness}
+        off={!connected || !confirmed || monitoring && !monitorConnected} />}
+      <div className="preview-caption"><span className="muted">{readback ? (output ? effectLabels[output.effect] : '等待回读')
+        : monitoring ? display.note : `${effectLabels[light.effect]} · ${light.effect === 'rainbow' ? '独立彩虹色谱' : light.color} · 亮度 ${Math.round(light.brightness / 255 * 100)}%`}</span>
         <Button appearance="subtle" icon={<ArrowRight20Regular />} iconPosition="after" onClick={() => navigate('lights')}>调整灯光</Button></div>
     </Card>
     <section className="metrics" aria-label="连接摘要">{[['连接方式', device.demo ? '模拟设备' : !connected ? '未连接' : device.transport === 'wifi' ? 'Wi-Fi' : 'USB'], ['通信超时', `${snapshot.diagnostics?.replyTimeouts ?? 0} 次`],
