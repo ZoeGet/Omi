@@ -34,7 +34,7 @@ enum class MonitorOutput : uint8_t { Local, Connected, Disconnected };
 //  仅表示已接受的本地设置，修订号保证重试不重复启动动画 / Describe an accepted local setting; the revision prevents retries from restarting animation
 struct LocalLightCommand {
   uint32_t revision = 0;
-  LocalLightEffect effect = LocalLightEffect::Solid;
+  LocalLightEffect effect = LocalLightEffect::Rainbow;
   uint8_t red = 255;
   uint8_t green = 255;
   uint8_t blue = 255;

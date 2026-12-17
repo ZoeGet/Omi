@@ -10,6 +10,19 @@ namespace {
 constexpr size_t kRecordBytes = 30;
 nvs_handle_t handle = 0;
 bool ready = false;
+LocalLightCommand local;
+
+void loadLocalPreset() {
+  local = LocalLightCommand{};
+  uint8_t record[6] = {};
+  size_t size = sizeof(record);
+  if (!ready || nvs_get_blob(handle, "local", record, &size) != ESP_OK ||
+      size != sizeof(record) || record[0] != 1 ||
+      record[1] >= static_cast<uint8_t>(LocalLightEffect::Off)) return;
+  local.effect = static_cast<LocalLightEffect>(record[1]);
+  local.red = record[2]; local.green = record[3]; local.blue = record[4];
+  local.brightness = record[5];
+}
 
 bool persist(const MonitorProfiles& profiles) {
   if (!ready) return false;
@@ -24,6 +37,22 @@ bool persist(const MonitorProfiles& profiles) {
   //  NVS 单键替换保留掉电恢复和校验，不擦除其他命名空间 / NVS single-key replacement retains power-loss recovery and validation without erasing other namespaces
   return nvs_set_blob(handle, "profiles", record, sizeof(record)) == ESP_OK && nvs_commit(handle) == ESP_OK;
 }
+}
+
+const LocalLightCommand& localPreset() { return local; }
+
+void rememberLocalPreset(const LocalLightCommand& command) {
+  //  关灯和重复应用不改偏好，也不写闪存 / Off and repeated commands leave the preset and flash untouched
+  if (command.effect == LocalLightEffect::Off ||
+      (command.effect == local.effect && command.red == local.red && command.green == local.green &&
+       command.blue == local.blue && command.brightness == local.brightness)) return;
+  const uint8_t record[] = {1, static_cast<uint8_t>(command.effect), command.red, command.green,
+                            command.blue, command.brightness};
+  if (!ready || nvs_set_blob(handle, "local", record, sizeof(record)) != ESP_OK || nvs_commit(handle) != ESP_OK) {
+    Serial.println("[LED] local_preset=save-failed");
+    return;
+  }
+  local = command;
 }
 
 void beginMonitorProfiles() {
@@ -49,6 +78,7 @@ void beginMonitorProfiles() {
       if (!valid) loaded = MonitorProfiles{};
     } else if (status != ESP_ERR_NVS_NOT_FOUND) result = "invalid-defaults";
   }
+  loadLocalPreset();
   monitorProfiles.initialize(loaded, persist);
   Serial.printf("[MONITOR_CONFIG] load=%s revision=%lu\n", result, static_cast<unsigned long>(loaded.revision));
 }

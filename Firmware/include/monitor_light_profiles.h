@@ -56,4 +56,8 @@ class MonitorProfileStore {
 extern MonitorProfileStore monitorProfiles;
 void beginMonitorProfiles();
 
+//  本地灯效单独保存，开机只读不点灯 / Keep the local preset separate and never light it on boot
+const LocalLightCommand& localPreset();
+void rememberLocalPreset(const LocalLightCommand& command);
+
 }  //  协议命名空间 / Protocol namespace

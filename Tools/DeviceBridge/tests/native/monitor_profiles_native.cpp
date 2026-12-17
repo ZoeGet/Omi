@@ -22,7 +22,8 @@ bool OmiPetLed::readLightOutput(LightOutput& output) {
   return outputAvailable;
 }
 namespace {
-std::vector<uint8_t> durable, pending;
+std::vector<uint8_t> durable, pending, localRecord;
+bool writingLocal = false;
 bool failOpen = false, failWrite = false, failCommit = false;
 unsigned writes = 0;
 const char* boot = "11111111111111111111111111111111";
@@ -47,6 +48,7 @@ void open(ProtocolSession& session) {
   session.setMonitorProfileStore(&monitorProfiles);
   require(session.open(channel, 0, out, sizeof(out)) == SessionResult::Reply, "open");
   require(std::strstr(out, "monitorProfile"), "capability");
+  require(std::strstr(out, "\"brightnessLimit\":32") && std::strstr(out, "\"localPreset\":"), "light defaults");
   const char* firmware = OMIPET_DIAGNOSTICS ? "\"firmware\":\"omi-debug\"" : "\"firmware\":\"omi\"";
   require(std::strstr(out, firmware) && std::strstr(out, "\"firmwareVersion\":\"0.1.0\""), "firmware identity");
   require(std::strstr(out, "\"lightOutput\":true"), "readback supported");
@@ -83,20 +85,32 @@ esp_err_t nvs_open(const char* name, nvs_open_mode_t, nvs_handle_t* handle) {
 }
 void nvs_close(nvs_handle_t) {}
 esp_err_t nvs_get_blob(nvs_handle_t, const char* key, void* output, size_t* size) {
-  require(std::strcmp(key, "profiles") == 0, "single key");
+  if (!std::strcmp(key, "local")) {
+    if (localRecord.empty()) return ESP_ERR_NVS_NOT_FOUND;
+    if (*size < localRecord.size()) return ESP_ERR_NVS_FAIL;
+    *size = localRecord.size(); std::memcpy(output, localRecord.data(), *size); return ESP_OK;
+  }
+  require(std::strcmp(key, "profiles") == 0, "monitor key");
   if (durable.empty()) return ESP_ERR_NVS_NOT_FOUND;
   if (*size < durable.size()) return ESP_ERR_NVS_FAIL;
   *size = durable.size(); std::memcpy(output, durable.data(), *size); return ESP_OK;
 }
-esp_err_t nvs_set_blob(nvs_handle_t, const char*, const void* data, size_t size) {
+esp_err_t nvs_set_blob(nvs_handle_t, const char* key, const void* data, size_t size) {
+  writingLocal = !std::strcmp(key, "local");
   ++writes; if (failWrite) return ESP_ERR_NVS_FAIL;
   pending.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size); return ESP_OK;
 }
-esp_err_t nvs_commit(nvs_handle_t) { if (failCommit) return ESP_ERR_NVS_FAIL; durable = pending; return ESP_OK; }
+esp_err_t nvs_commit(nvs_handle_t) { if (failCommit) return ESP_ERR_NVS_FAIL; (writingLocal ? localRecord : durable) = pending; return ESP_OK; }
 }
 int main() {
   beginMonitorProfiles();
   require(monitorProfiles.current().revision == 0, "missing uses defaults");
+  require(localPreset().brightness == 16 && localPreset().effect == LocalLightEffect::Rainbow, "local default");
+  for (unsigned i = 0; i < kMonitorStateCount; ++i) {
+    const auto& light = monitorProfiles.current().lights[i];
+    require(light.brightness == 16 && light.effect == LocalLightEffect::CenterExpand &&
+            light.red == (i < 2 ? 255 : 0) && light.green == (i ? 255 : 0) && light.blue == 0, "monitor defaults");
+  }
   require(monitorProfiles.current().forStatus("working").red == 255, "working default red");
   require(monitorProfiles.current().forStatus("waitingApproval").green == 255, "waiting default yellow");
   ProtocolSession usb(boot, {4096,16,8,5000}); open(usb);
@@ -160,6 +174,23 @@ int main() {
   require(wifi.monitorOutput() == MonitorOutput::Local, "voice keeps priority");
   std::cout << "PASS monitor_profiles_conflict_failures_monitor_disconnect_and_voice\n";
   const auto good = durable;
+  const auto count = writes;
+  LocalLightCommand light;
+  light.effect = LocalLightEffect::Breathe; light.red = 17; light.brightness = 23;
+  rememberLocalPreset(light);
+  rememberLocalPreset(light);
+  light.effect = LocalLightEffect::Off;
+  rememberLocalPreset(light);
+  beginMonitorProfiles();
+  require(writes == count+1 && good == durable && localPreset().effect == LocalLightEffect::Breathe &&
+          localPreset().brightness == 23 && localPreset().red == 17, "separate local persistence");
+  failCommit = true;
+  rememberLocalPreset(LocalLightCommand{});
+  failCommit = false;
+  require(localPreset().brightness == 23, "failed write keeps prior preset");
+  localRecord[1] = 99; beginMonitorProfiles();
+  require(localPreset().effect == LocalLightEffect::Rainbow && localPreset().brightness == 16, "invalid preset");
+  std::cout << "PASS local_preset_reboot_off_and_isolation\n";
   for (unsigned test=0; test<3; ++test) {
     durable=good;
     if (test==0) durable[0]=99;

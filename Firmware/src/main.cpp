@@ -757,6 +757,10 @@ void updateDesktopLightCommand() {
     case LocalLightEffect::Off: mode = EffectMode::Off; break;
   }
   effects.setConfiguration(mode, command.red, command.green, command.blue);
+#if OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
+  command.brightness = strip.brightness();
+  OmiPetProtocol::rememberLocalPreset(command);
+#endif
   Serial.printf("[LED] owner=desktop revision=%lu effect=%u rgb=%u,%u,%u brightness=%u\n",
                 static_cast<unsigned long>(command.revision), static_cast<unsigned>(command.effect),
                 command.red, command.green, command.blue, strip.brightness());

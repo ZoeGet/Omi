@@ -18,6 +18,13 @@ namespace {
 const char* const kStatuses[] = {"waitingApproval", "working", "unknown", "idle", "offline"};
 const char* const kEffectNames[] = {"solid", "rainbow", "breathe", "sweep", "centerExpand", "off"};
 
+bool addLightSetting(cJSON* parent, const char* key, const LocalLightCommand& light) {
+  cJSON* entry = cJSON_AddObjectToObject(parent, key);
+  return entry && cJSON_AddStringToObject(entry, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
+         cJSON_AddNumberToObject(entry, "red", light.red) && cJSON_AddNumberToObject(entry, "green", light.green) &&
+         cJSON_AddNumberToObject(entry, "blue", light.blue) && cJSON_AddNumberToObject(entry, "brightness", light.brightness);
+}
+
 #if OMIPET_LIGHT_READBACK
 bool addLightOutput(cJSON* body) {
   OmiPetLed::LightOutput light;
@@ -375,6 +382,7 @@ SessionResult ProtocolSession::open(const char* channel, uint64_t nowMs, char* o
 #endif
 #if OMIPET_LIGHT_READBACK
   if (ok) ok = cJSON_AddBoolToObject(body, "lightOutput", true) != nullptr;
+  if (ok && profiles_) ok = addLightSetting(body, "localPreset", localPreset());
 #endif
 #if OMIPET_WEEKLY_QUOTA
   if (ok) ok = cJSON_AddBoolToObject(body, "weeklyQuota", true) != nullptr;
@@ -445,7 +453,8 @@ SessionResult ProtocolSession::writeAck(const cJSON* request, const State& state
   (void)monitorSelected;
 #endif
 #if OMIPET_LIGHT_READBACK
-  if (ok && equalText(field(request, "type"), "heartbeat") && !addLightOutput(body)) {
+  if (ok && equalText(field(request, "type"), "heartbeat") &&
+      (!addLightOutput(body) || (profiles_ && !addLightSetting(body, "localPreset", localPreset())))) {
     cJSON_Delete(root);
     return SessionResult::OutOfMemory;
   }
@@ -456,11 +465,7 @@ SessionResult ProtocolSession::writeAck(const cJSON* request, const State& state
     cJSON* lights = config ? cJSON_AddObjectToObject(config, "profiles") : nullptr;
     bool complete = lights && cJSON_AddNumberToObject(config, "revision", value.revision);
     for (unsigned i = 0; complete && i < kMonitorStateCount; ++i) {
-      const auto& light = value.lights[i];
-      cJSON* entry = cJSON_AddObjectToObject(lights, kMonitorStates[i]);
-      complete = entry && cJSON_AddStringToObject(entry, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
-        cJSON_AddNumberToObject(entry, "red", light.red) && cJSON_AddNumberToObject(entry, "green", light.green) &&
-        cJSON_AddNumberToObject(entry, "blue", light.blue) && cJSON_AddNumberToObject(entry, "brightness", light.brightness);
+      complete = addLightSetting(lights, kMonitorStates[i], value.lights[i]);
     }
     if (!complete) { cJSON_Delete(root); return SessionResult::OutOfMemory; }
   }
