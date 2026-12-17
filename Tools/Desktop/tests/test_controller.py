@@ -14,6 +14,39 @@ def setting(**changes):
 
 
 class ControllerTests(unittest.TestCase):
+    def test_readback_is_cleared_by_light_writes_and_new_connections(self):
+        self.assertFalse(self.control.snapshot()["lightOutputSupported"])
+        self.client.host.light_output_supported = True
+        value = setting(owner="local", source="wifi", status="", reason="active", remainingSeconds=450)
+        self.client.host.light_output = value
+        self.assertEqual(self.control.snapshot()["lightOutput"], value)
+        self.control.light(setting())
+        self.assertIsNone(self.control.snapshot()["lightOutput"])
+        self.client.host.light_output = value
+        self.control.connect()
+        self.assertFalse(self.control.snapshot()["lightOutputSupported"])
+        self.assertIsNone(self.control.snapshot()["lightOutput"])
+
+    def test_local_brightness_respects_each_handshake_without_mutating_input(self):
+        draft = setting(brightness=240)
+        for limit, expected in ((16, 16), (0, 0), (None, 240)):
+            self.control.connect()
+            self.client.host.brightness_limit = limit
+            self.control.light(draft)
+            self.assertEqual(self.client.device.local_light['brightness'], expected)
+            self.assertEqual(self.control.snapshot()['lastLight']['brightness'], expected)
+            self.assertEqual(draft['brightness'], 240)
+        self.client.host.brightness_limit = 16
+        with self.assertRaises(ProtocolError):
+            self.control.light(setting(brightness=256))
+
+    def test_brightness_limit_follows_the_current_connection(self):
+        self.assertIsNone(self.control.snapshot()['brightnessLimit'])
+        self.client.host.brightness_limit = 16
+        self.assertEqual(self.control.snapshot()['brightnessLimit'], 16)
+        self.control.connect()
+        self.assertIsNone(self.control.snapshot()['brightnessLimit'])
+
     def test_mode_changes_and_new_handshake_invalidate_prior_light_confirmation(self):
         for action in (self.control.local, self.control.monitor, self.control.connect):
             self.control.local()

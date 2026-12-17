@@ -11,6 +11,7 @@ from state_view import LifecycleReader
 from protocol import Limits, ProtocolError, validate_light, validate_monitor_profile
 from simulator import DeviceSimulator, HostSession
 from usb_client import UsbClient
+from weekly_quota import WeeklyQuota
 
 MAX_JSON_BYTES = 4096
 MAX_SESSIONS = 16
@@ -38,8 +39,11 @@ class ControlSession:
         self.monitor_profile = None
         self.monitor_lights = False
         self.monitor_green_off = False
+        self.quota = None
+        self.weekly = None
 
     def connect(self, *, local=True):
+        self.quota = self.weekly = None
         self.reopen()
         welcome = self.client.connect()
         self.last_light = None
@@ -70,6 +74,7 @@ class ControlSession:
         self.monitor_requested = False
         self.bridge = None
         self.last_light = None
+        self.quota = self.weekly = None
 
     def monitor(self):
         if not self.monitor_green_off:
@@ -95,6 +100,9 @@ class ControlSession:
         if "light" not in self.operations:
             raise ProtocolError("light-command-not-supported")
         validate_light(setting)
+        limit = self.client.host.brightness_limit
+        if limit is not None:
+            setting = dict(setting, brightness=min(setting["brightness"], limit))
         self._accept(self.client.request("light", setting))
         self.last_light = copy.deepcopy(setting)
 
@@ -111,6 +119,13 @@ class ControlSession:
 
     def tick(self):
         if self.monitor_requested:
+            if getattr(self.client.host, "weekly_quota", False):
+                if self.quota is None:
+                    self.quota = WeeklyQuota()
+                self.weekly = self.quota.current()
+            else:
+                self.quota = self.weekly = None
+            self.bridge.weekly_remaining = self.weekly["remaining"] if self.weekly else None
             if not self.bridge.step():
                 self.state = None
                 raise ProtocolError("monitor-update-failed")
@@ -135,11 +150,19 @@ class ControlSession:
             self.local()
 
     def snapshot(self):
+        host = self.client.host
+        current = self.state and host and not host.invalidated and host.pending is None
         source = "inactive" if not self.monitor_requested else "valid" if (
             self.state and self.state.get("leaseActive") and self.state.get("displayStatus") != "unknown") else "unavailable"
         return dict(state=copy.deepcopy(self.state), monitorRequested=self.monitor_requested,
                     monitorSource=dict(state=source, reasons=sorted(self.bridge.unknown_reasons) if self.bridge else []),
                     taskScreenSupported=bool(self.client.host and getattr(self.client.host, "task_cards", False)),
+                    lightOutputSupported=getattr(host, "light_output_supported", False),
+                    lightOutput=copy.deepcopy(getattr(host, "light_output", None)) if current else None,
+                    lightOutputAt=getattr(host, "light_output_at", None) if current else None,
+                    weeklyQuotaSupported=getattr(host, "weekly_quota", False),
+                    weeklyQuota=copy.deepcopy(self.weekly) if current and self.monitor_requested else None,
+                    brightnessLimit=getattr(self.client.host, "brightness_limit", None),
                     monitorLights=self.monitor_lights,
                     monitorGreenOff=self.monitor_green_off,
                     operations=sorted(self.operations), monitorProfile=copy.deepcopy(self.monitor_profile), lastLight=copy.deepcopy(self.last_light),
