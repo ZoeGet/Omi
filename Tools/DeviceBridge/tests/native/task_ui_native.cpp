@@ -85,9 +85,9 @@ int main(int argc, char** argv) {
     std::ifstream titles(argc > 1 ? argv[1] : "", std::ios::binary);
     for (unsigned i = 0; i < 4; ++i) {
       screen.cards[i].used = true; screen.cards[i].waiting = i == 1;
-      titles.read(reinterpret_cast<char*>(screen.cards[i].pixels), 320);
+      titles.read(reinterpret_cast<char*>(screen.title(i)), 320);
     }
-    if (titles.read(reinterpret_cast<char*>(screen.labels), 256)) screen.hasLabels = true;
+    if (titles.read(reinterpret_cast<char*>(screen.labels()), 256)) screen.hasLabels = true;
     OmiPetUi::setTaskScreen(true, true, &screen); tick();
     if (argc > 2) dump(argv[2]);
     const Frame initialTasks = snapshot();
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
     OmiPetUi::setTaskScreen(true, true, &screen); tick();
     require(snapshot() == initialTasks, "status restoration exact");
     before = snapshot(); transfers = lcd.bitmaps;
-    screen.cards[1].pixels[0] ^= 128;
+    screen.title(1)[0] ^= 128;
     OmiPetUi::setTaskScreen(true, true, &screen); tick();
     require(lcd.bitmaps == transfers + 1, "one title transfer");
     unchangedOutside(before, 232, 35, 160, 16);
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
       for (unsigned slot = 0; slot < 4; ++slot) {
         screen.cards[slot].used = slot < screen.active;
         screen.cards[slot].waiting = (slot + i) % 2 != 0;
-        screen.cards[slot].pixels[i] ^= 128;
+        screen.title(slot)[i] ^= 128;
       }
       OmiPetUi::setTaskScreen(true, true, &screen); tick();
       matchesFullDraw();

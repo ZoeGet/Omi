@@ -183,11 +183,29 @@ void taskCardSnapshot() {
     require(session.taskScreen() && session.taskScreen()->cards[0].used, "bad raster preserves last good screen");
     cJSON_Delete(reply);
   }
+  cJSON_DeleteItemFromObject(screen, "labels");
+  for (int rows : {1, 2, 3, 0}) {
+    cJSON_DeleteItemFromObject(screen, "soloRows");
+    cJSON_AddNumberToObject(screen, "soloRows", rows);
+    const std::string raster = rows == 1 ? std::string(1333, 'A') + "w==" : std::string(2666, 'A') + "M=";
+    cJSON_ReplaceItemInObject(card, "bitmap", cJSON_CreateString(raster.c_str()));
+    cJSON_ReplaceItemInObject(body, "revision", cJSON_CreateNumber(sequence));
+    cJSON_ReplaceItemInObject(request, "seq", cJSON_CreateNumber(sequence++));
+    raw = cJSON_PrintUnformatted(request);
+    require(session.receive(raw, std::strlen(raw), sequence, output, sizeof(output)) == SessionResult::Reply, "solo ack");
+    cJSON_free(raw);
+    reply = cJSON_Parse(output);
+    const int expected = rows == 1 ? 1 : 2;
+    require(bool(cJSON_IsTrue(field(field(reply, "body"), "ok"))) == (rows == expected), "solo validation");
+    require(session.taskScreen() && session.taskScreen()->soloRows == expected &&
+            session.taskScreen()->raster[expected * 1000 - 1] == 3, "solo decode and rollback");
+    cJSON_Delete(reply);
+  }
   cJSON_ReplaceItemInObject(request, "seq", cJSON_CreateNumber(sequence));
   cJSON_ReplaceItemInObject(request, "type", cJSON_CreateString("heartbeat"));
   cJSON_ReplaceItemInObject(request, "body", cJSON_CreateObject());
   raw = cJSON_PrintUnformatted(request);
-  require(session.receive(raw, std::strlen(raw), 403, output, sizeof(output)) == SessionResult::Reply, "task heartbeat");
+  require(session.receive(raw, std::strlen(raw), 403 + sequence, output, sizeof(output)) == SessionResult::Reply, "task heartbeat");
   require(session.view().leaseActive && !session.taskScreen(), "heartbeat must not revive stale task titles");
   cJSON_free(raw);
   cJSON_Delete(request);
@@ -230,7 +248,7 @@ void taskCardCompaction() {
     for (unsigned slot = 0; slot < 4; ++slot) {
       if (!(mask & (1U << slot))) continue;
       const auto& card = screen->cards[index++];
-      require(card.used && card.pixels[0] == 4 * (slot + 1), "missing or misplaced title after task ends");
+      require(card.used && screen->title(index - 1)[0] == 4 * (slot + 1), "missing or misplaced title after task ends");
       require(card.waiting == (slot % 2 == 0), "waiting state moved with wrong title");
     }
     for (; index < 4; ++index) require(!screen->cards[index].used, "old slot not cleared");
@@ -238,7 +256,7 @@ void taskCardCompaction() {
   send(3, false);
   send(2, false);
   send(3, true);
-  require(session.taskScreen()->active == 1 && session.taskScreen()->cards[0].pixels[0] == 8, "invalid slots changed last screen");
+  require(session.taskScreen()->active == 1 && session.taskScreen()->title(0)[0] == 8, "invalid slots changed last screen");
   for (unsigned mask = 1; mask < 16; ++mask) send(mask, false);
 }
 

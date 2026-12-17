@@ -181,12 +181,17 @@ bool decodeRaster(const cJSON* node, uint8_t* output, unsigned size) {
 }
 
 const char* taskCards(const cJSON* body, TaskScreen& screen) {
-  screen = TaskScreen{};
+  screen = TaskScreen::empty();
   const cJSON* value = field(body, "taskCards");
   if (!value) return nullptr;
   const char* const names[] = {"active", "cards"};
   const char* const labelNames[] = {"active", "cards", "labels"};
   const bool hasLabels = field(value, "labels") != nullptr;
+  const char* const soloNames[] = {"active", "cards", "soloRows"};
+  const auto* rows = field(value, "soloRows");
+  uint32_t soloRows = 0;
+  if (rows && (!fields(value, soloNames, 3) || !unsignedNumber(rows, 1, soloRows) || soloRows > 2))
+    return "invalid-task-cards";
   uint32_t active = 0;
   const cJSON* cards = field(value, "cards");
   unsigned actual = 0;
@@ -194,9 +199,11 @@ const char* taskCards(const cJSON* body, TaskScreen& screen) {
   for (const cJSON* s = sessions->child; s; s = s->next) {
     if (equalText(field(s, "display"), "working") || equalText(field(s, "display"), "waitingApproval")) ++actual;
   }
-  if (!(hasLabels ? fields(value, labelNames, 3) : fields(value, names, 2)) || !unsignedNumber(field(value, "active"), 0, active) || active != actual ||
+  const bool validLayout = rows ? actual == 1 : (hasLabels ? fields(value, labelNames, 3) : fields(value, names, 2));
+  if (!validLayout || !unsignedNumber(field(value, "active"), 0, active) || active != actual ||
       !cJSON_IsArray(cards) || cJSON_GetArraySize(cards) != static_cast<int>(actual > 4 ? 4 : actual)) return "invalid-task-cards";
-  if (hasLabels && !decodeRaster(field(value, "labels"), screen.labels, 256)) return "invalid-task-labels";
+  if (hasLabels && !decodeRaster(field(value, "labels"), screen.labels(), TaskScreen::kLabelBytes)) return "invalid-task-labels";
+  screen.soloRows = static_cast<uint8_t>(soloRows);
   screen.hasLabels = hasLabels;
   //  旧桌面端可能留下空位，先按原槽位校验，再按显示顺序解码 / Validate original slots before decoding in display order, skipping gaps left by older clients
   const cJSON* bySlot[4] = {};
@@ -220,8 +227,9 @@ const char* taskCards(const cJSON* body, TaskScreen& screen) {
   unsigned next = 0;
   for (unsigned slot = 0; slot < 4; ++slot) {
     if (!bySlot[slot]) continue;
+    const unsigned bytes = soloRows ? soloRows * TaskScreen::kSoloRowBytes : TaskScreen::kTitleBytes;
+    if (!decodeRaster(field(bySlot[slot], "bitmap"), screen.title(next), bytes)) return "invalid-task-bitmap";
     auto& target = screen.cards[next++];
-    if (!decodeRaster(field(bySlot[slot], "bitmap"), target.pixels, sizeof(target.pixels))) return "invalid-task-bitmap";
     target.used = true;
     target.waiting = waiting[slot];
   }
@@ -323,7 +331,7 @@ bool ProtocolSession::advance(uint64_t nowMs) {
   //  额度允许在无任务时显示，但不能延长标题有效期 / Quota may outlive task data without retaining expired titles
   if (state_.screen.available && now_ - state_.snapshotStart >= state_.snapshotValidity) {
     const int8_t remaining = state_.screen.weeklyRemaining;
-    state_.screen = TaskScreen{};
+    state_.screen = TaskScreen::empty();
     state_.screen.weeklyRemaining = remaining;
   }
 #endif
@@ -393,6 +401,9 @@ SessionResult ProtocolSession::open(const char* channel, uint64_t nowMs, char* o
 #if OMIPET_MONITOR_LIGHTS
   if (ok) ok = cJSON_AddBoolToObject(body, "monitorLights", true) != nullptr;
   if (ok) ok = cJSON_AddBoolToObject(body, "taskCards", true) != nullptr;
+#if OMIPET_PCB1_DAILY
+  if (ok) ok = cJSON_AddBoolToObject(body, "soloTitle", true) != nullptr;
+#endif
 #endif
 #if OMIPET_MONITOR_GREEN_OFF
   if (ok) ok = cJSON_AddBoolToObject(body, "monitorGreenOff", true) != nullptr;
@@ -520,7 +531,8 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
   } else {
     consume = true;
     if (info.type == CommandType::Snapshot) {
-      TaskScreen nextScreen;
+      //  直接解码到待提交状态，不额外复制整个屏幕 / Decode into the pending state without a second screen on the stack
+      TaskScreen& nextScreen = next.screen;
       uint32_t revision = 0, validity = 0, challengeSeq = 0;
       const char* display = "unknown";
       const char* issue = snapshot(body, limits_.maxSessions, revision, validity, display, challengeSeq, nextScreen);
@@ -544,11 +556,10 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
 #if OMIPET_WEEKLY_QUOTA
         if (!validity) {
           const int8_t remaining = nextScreen.weeklyRemaining;
-          nextScreen = TaskScreen{};
+          nextScreen = TaskScreen::empty();
           nextScreen.weeklyRemaining = remaining;
         }
 #endif
-        next.screen = nextScreen;
         next.snapshotStart = now_;
         next.snapshotValidity = validity;
         next.display = display;
@@ -557,6 +568,7 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
         next.leaseStart = now_;
         ok = true;
       }
+      if (!ok) next.screen = state_.screen;
     }
 #if OMIPET_DESKTOP_CONTROL
     else if (info.type == CommandType::MonitorProfile && profiles_) {

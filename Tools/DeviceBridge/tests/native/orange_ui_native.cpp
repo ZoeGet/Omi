@@ -72,6 +72,18 @@ int main() {
   tasks.cards[0].used = true;
   const auto single = show();
   assert(single != idle);
+  tasks.soloRows = 1;
+  tasks.raster[0] = 0x6c;
+  const auto big = show();
+  assert(big[84 * 428 + 21] != background && big[84 * 428 + 23] == foreground);
+  tasks.soloRows = 2;
+  const auto two = show();
+  tasks.raster[1999] = 3;
+  const auto tail = show();
+  assert(tail != two && tail[122 * 428 + 220] == foreground);
+  tasks.soloRows = 0;
+  tasks.raster[0] = tasks.raster[1999] = 0;
+  assert(show() == single);
   tasks.cards[0].waiting = true;
   assert(show() != single);
   for (int n = 2; n <= 4; ++n) {
@@ -79,7 +91,7 @@ int main() {
     auto& card = tasks.cards[n - 1];
     card.used = true;
     const auto emptyTitle = show();
-    card.pixels[319] = 1;
+    tasks.title(n - 1)[319] = 1;
     assert(show() != emptyTitle);
     card.waiting = true;
     show();
@@ -88,7 +100,7 @@ int main() {
   tasks.active = 6;
   assert(show() != four);
   tasks.hasLabels = true;
-  tasks.labels[0] = 128;
+  tasks.labels()[0] = 128;
   tasks.cards[1].waiting = false;
   //  最长标题栏各字段之间应有空隙 / Keep the widest header fields separated
   tasks.active = 16;

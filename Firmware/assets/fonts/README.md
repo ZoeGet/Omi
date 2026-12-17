@@ -1,6 +1,6 @@
 # Omi UI 字模
 
-`Firmware/include/omi_ui_font.h` 提供设备界面的固定中文、ASCII 和大号数字。字模采用 4 位灰度抗锯齿，在 RGB565 区域缓冲中混合。生成器会加深 14、16、18 像素字模的细笔画，保留原字宽和间距。任务标题由电脑单独生成 160×16 单色位图。
+`Firmware/include/omi_ui_font.h` 提供设备界面的固定中文、ASCII 和大号数字。字模采用 4 位灰度抗锯齿，在 RGB565 区域缓冲中混合。生成器会加深 14、16、18 像素字模的细笔画，保留原字宽和间距。电脑单独生成任务标题。单会话采用 20 像素字号，每行 200×20 像素，四级灰度，最多两行。多会话采用 160×16 单色位图。
 
 来源：[Noto Sans CJK SC Regular](https://github.com/notofonts/noto-cjk/blob/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf)，版本由提交 `f8d157532fbfaeda587e826d4cd5b21a49186f7c` 固定。源文件 SHA256：`2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`。
 

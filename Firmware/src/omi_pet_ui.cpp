@@ -301,10 +301,10 @@ void tasks() {
     rect(x, y, 196, 45, kSurface, 7);
     rect(x, y + 9, 3, 29, color, 1);
     bool ink = false;
-    for (uint8_t byte : card.pixels) ink = ink || byte != 0;
-    if (ink) monochrome(card.pixels, x + 12, y + 4, 160, 16, kText);
+    for (unsigned b = 0; b < gTasks.kTitleBytes; ++b) ink = ink || gTasks.title(i)[b] != 0;
+    if (ink) monochrome(gTasks.title(i), x + 12, y + 4, 160, 16, kText);
     else text("标题不可用", x + 12, y + 18, 14, kMuted);
-    if (gTasks.hasLabels) monochrome(gTasks.labels + (card.waiting ? 0 : 128), x + 12, y + 26, 64, 16, color);
+    if (gTasks.hasLabels) monochrome(gTasks.labels() + (card.waiting ? 0 : 128), x + 12, y + 26, 64, 16, color);
     else text(card.waiting ? "等待操作" : "正在处理", x + 12, y + 39, 14, color);
     char number[3];
     std::snprintf(number, sizeof(number), "%02u", i + 1);
@@ -393,11 +393,10 @@ bool sameState() {
       gState.batteryValid != gRendered.batteryValid || gState.battery != gRendered.battery ||
       gState.tasks != gRendered.tasks || gState.pairingSeconds != gRendered.pairingSeconds ||
       gTasks.available != gRenderedTasks.available || gTasks.active != gRenderedTasks.active ||
-      gTasks.hasLabels != gRenderedTasks.hasLabels ||
-      std::memcmp(gTasks.labels, gRenderedTasks.labels, sizeof(gTasks.labels)) != 0) return false;
+      gTasks.hasLabels != gRenderedTasks.hasLabels || gTasks.soloRows != gRenderedTasks.soloRows ||
+      std::memcmp(gTasks.raster, gRenderedTasks.raster, sizeof(gTasks.raster)) != 0) return false;
   for (unsigned i = 0; i < 4; ++i)
-    if (gTasks.cards[i].used != gRenderedTasks.cards[i].used || gTasks.cards[i].waiting != gRenderedTasks.cards[i].waiting ||
-        std::memcmp(gTasks.cards[i].pixels, gRenderedTasks.cards[i].pixels, sizeof(gTasks.cards[i].pixels)) != 0) return false;
+    if (gTasks.cards[i].used != gRenderedTasks.cards[i].used || gTasks.cards[i].waiting != gRenderedTasks.cards[i].waiting) return false;
   return true;
 }
 
@@ -472,15 +471,17 @@ void refresh() {
       if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining) flush(234, 4, 44, 22);
 #endif
       const bool labelsChanged = gTasks.hasLabels != gRenderedTasks.hasLabels ||
-          std::memcmp(gTasks.labels, gRenderedTasks.labels, sizeof(gTasks.labels)) != 0;
+          std::memcmp(gTasks.labels(), gRenderedTasks.labels(), gTasks.kLabelBytes) != 0;
       int row = 0;
       for (unsigned i = 0; i < 4; ++i) {
         const auto& card = gTasks.cards[i];
         const auto& old = gRenderedTasks.cards[i];
         if (!card.used) continue;
-        const bool titleChanged = std::memcmp(card.pixels, old.pixels, sizeof(card.pixels)) != 0;
+        const bool titleChanged = std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0;
         if (gTasks.active == 1) {
-          if (titleChanged) flush(20, 86, 162, 20);
+          if (gTasks.soloRows != gRenderedTasks.soloRows ||
+              std::memcmp(gTasks.raster, gRenderedTasks.raster, sizeof(gTasks.raster)) != 0)
+            flush(21, 78, 200, 45);
         } else if (gTasks.active > 1 && (titleChanged || card.waiting != old.waiting || labelsChanged)) {
           const int y = 33 + (2 * row + 1) * 51 / std::min(4, int(gTasks.active));
           flush(19, y - 10, 267, 21);
@@ -541,10 +542,10 @@ void refresh() {
         const int x = 12 + (i % 2) * 208, y = 31 + (i / 2) * 49;
         if (card.used != old.used) flush(x, y, 196, 45);
         else if (card.used) {
-          if (std::memcmp(card.pixels, old.pixels, sizeof(card.pixels)) != 0) flush(x + 12, y + 4, 160, 16);
+          if (std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0) flush(x + 12, y + 4, 160, 16);
           if (card.waiting != old.waiting) flush(x, y + 9, 3, 29);
           if (card.waiting != old.waiting || gTasks.hasLabels != gRenderedTasks.hasLabels ||
-              std::memcmp(gTasks.labels, gRenderedTasks.labels, sizeof(gTasks.labels)) != 0)
+              std::memcmp(gTasks.labels(), gRenderedTasks.labels(), gTasks.kLabelBytes) != 0)
             flush(x + 9, y + 25, 92, 18);
         }
       }
@@ -658,7 +659,7 @@ void setTaskScreen(bool enabled, bool connected, const OmiPetProtocol::TaskScree
 #if OMIPET_PCB1
   if (!gState.tasks) screen = nullptr;
 #endif
-  gTasks = screen ? *screen : OmiPetProtocol::TaskScreen{};
+  gTasks = screen ? *screen : OmiPetProtocol::TaskScreen::empty();
 }
 
 #if OMIPET_PCB1

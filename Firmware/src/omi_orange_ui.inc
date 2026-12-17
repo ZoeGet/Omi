@@ -75,14 +75,30 @@ void statusIcon(int x, int y, bool waiting) {
   }
 }
 
-void taskTitle(const OmiPetProtocol::TaskCard& card, int x, int y) {
-  for (uint8_t b : card.pixels) {
-    if (b) {
-      monochrome(card.pixels, x, y, 160, 16, kText);
+void taskTitle(unsigned index, int x, int y) {
+  const auto* pixels = gTasks.title(index);
+  for (unsigned b = 0; b < gTasks.kTitleBytes; ++b) {
+    if (pixels[b]) {
+      monochrome(pixels, x, y, 160, 16, kText);
       return;
     }
   }
   text("标题不可用", x, y + 14);
+}
+
+//  两位覆盖率按行高位在前，单行居中、双行留五像素间距 / Two-bit MSB-first coverage with a centered row or two rows five pixels apart
+void soloTitle() {
+  for (unsigned line = 0; line < gTasks.soloRows; ++line) {
+    const int top = gTasks.soloRows == 1 ? 84 : 78 + 25 * line;
+    const auto* data = gTasks.raster + line * gTasks.kSoloRowBytes;
+    for (int y = std::max(top, gY); y < std::min(top + 20, gY + gHeight); ++y) {
+      for (int x = std::max(21, gX); x < std::min(221, gX + gWidth); ++x) {
+        const int offset = (y - top) * 200 + x - 21;
+        const unsigned level = (data[offset / 4] >> (6 - 2 * (offset % 4))) & 3;
+        if (level) pixel(x, y, blend(kText, kBackground, level * 5));
+      }
+    }
+  }
 }
 
 void tasks() {
@@ -107,7 +123,8 @@ void tasks() {
       sprite(card.waiting ? OrangeArt::kLook : OrangeArt::kSmile);
       statusIcon(28, 60, card.waiting);
       text(card.waiting ? "等待操作" : "正在处理", 46, 67, 18, card.waiting ? kWaiting : kRunning);
-      taskTitle(card, 21, 87);
+      if (gTasks.soloRows) soloTitle();
+      else taskTitle(&card - gTasks.cards, 21, 87);
       return;
     }
   }
@@ -121,9 +138,9 @@ void tasks() {
     if (row) rect(22, 33 + row * 102 / count, 261, 1, OmiPetDisplay::Display::color565(236, 214, 168));
     rect(20, y - 8, 17, 17, card.waiting ? kBackground : OmiPetDisplay::Display::color565(255, 220, 193), 8);
     statusIcon(28, y, card.waiting);
-    taskTitle(card, 44, y - 8);
+    taskTitle(&card - gTasks.cards, 44, y - 8);
     const auto color = card.waiting ? kWaiting : kRunning;
-    if (gTasks.hasLabels) monochrome(gTasks.labels + (card.waiting ? 0 : 128), 218, y - 8, 64, 16, color);
+    if (gTasks.hasLabels) monochrome(gTasks.labels() + (card.waiting ? 0 : 128), 218, y - 8, 64, 16, color);
     else text(card.waiting ? "等待操作" : "正在处理", 219, y + 5, 14, color);
     ++row;
   }
