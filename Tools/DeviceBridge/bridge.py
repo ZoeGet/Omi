@@ -144,6 +144,7 @@ class Bridge:
         self.delivery_reserve_seconds = delivery_reserve_seconds
         self.mapper = SnapshotMapper()
         self.task_cards = TaskCards()
+        self.active_sessions = []
         self.weekly_remaining = None
         self.previous = None
         self.unknown_reasons = {}
@@ -168,6 +169,7 @@ class Bridge:
         self.report["freshnessChallengeSupported"] = self.client.host.freshness_challenge
         self.mapper = SnapshotMapper()
         self.task_cards.slots.clear()
+        self.active_sessions = []
         if self.interval * 1000 >= self.client.host.lease_ms:
             raise ValueError("Send interval must be shorter than the negotiated lease")
 
@@ -235,8 +237,19 @@ class Bridge:
                 reasons[problem or display_policy or ("source-" + state if state != "readable"
                                                       else "delivery-budget-exhausted")] += 1
         self.unknown_reasons = dict(reasons)
+        self.active_sessions = []
         if getattr(self.client.host, 'task_cards', False):
             body['taskCards'] = self.task_cards.build(body, self.mapper.aliases)
+            #  会话标题仅留在本机界面，协议和诊断日志沿用匿名标识 / Keep titles local to the UI and preserve anonymous protocol and diagnostic identifiers
+            by_alias = {self.mapper.aliases.get(item["sessionId"]): item for item in view["sessions"]}
+            for item in body["sessions"]:
+                if item["display"] not in ("working", "waitingApproval"):
+                    continue
+                entry = by_alias[item["id"]]
+                timestamp = entry.get("lastObservedAtUtc")
+                self.active_sessions.append(dict(
+                    title=self.task_cards.titles.get(entry["sessionId"]) or f'会话 {item["id"]}',
+                    status=item["display"], updatedAt=timestamp if isinstance(timestamp, str) else None))
         if getattr(self.client.host, "weekly_quota", False) and self.weekly_remaining is not None:
             body["weeklyRemaining"] = self.weekly_remaining
         return body

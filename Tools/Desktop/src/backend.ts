@@ -14,14 +14,17 @@ export type MonitorUpdate = { state: string; message: string };
 type RequestBody = Settings | Light | MonitorProfile | { address: string; code?: string; previous?: string }
   | { address: string; version: string; confirmed: true } | { images: string[] } | null;
 export type Snapshot = {
+  firmware?: 'omi' | 'omi-debug' | null;
+  firmwareVersion?: string | null;
   weeklyQuotaSupported?: boolean; weeklyQuota?: { remaining: number; resetsAt: number | null } | null;
   lightOutputSupported?: boolean; lightOutput?: LightOutput | null; lightOutputAt?: number | null;
+  activeSessions?: { title: string; status: 'working' | 'waitingApproval'; updatedAt: string | null }[];
   monitorSource?: { state: string; reasons: string[] }; taskScreenSupported?: boolean;
   state: { mode: string; displayStatus: string; monitorOutput?: string; leaseActive: boolean } | null;
   monitorRequested: boolean; monitorLights: boolean; monitorGreenOff: boolean; operations: string[];
   monitorProfile?: MonitorProfile | null;
   brightnessLimit?: number | null;
-  lastLight: Light | null; diagnostics: Record<string, number>; health: Record<string, unknown>;
+  localPreset?: Light | null; lastLight: Light | null; diagnostics: Record<string, number>; health: Record<string, unknown>;
 };
 export type WorkerEvent = Partial<Snapshot> & {
   kind: string; port?: string; ok?: boolean; command?: string; error?: string;
@@ -33,7 +36,8 @@ export type WorkerEvent = Partial<Snapshot> & {
 };
 type Reply = { ok: boolean; result?: unknown; error?: string; events: WorkerEvent[] };
 type State = {
-  ready: boolean; connected: boolean; busy: boolean; demo: boolean;
+  connectionId?: number; ready: boolean; connected: boolean; busy: boolean; demo: boolean;
+  samples?: { at: number; ms: number; status: number; other: number }[];
   ports: Port[]; settings: Settings; snapshot: Partial<Snapshot>; notice: string; logs: string[];
   transport?: 'usb' | 'wifi'; endpoint?: string;
   reconnecting?: boolean; connectionError?: string; lightResult?: 'pending' | 'failed' | 'confirmed';
@@ -90,18 +94,23 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
         if (event.update) state = log(state, event.update.message);
         break;
       case 'connected':
-        state = log({ ...state, connected: true, busy: false, reconnecting: false, connectionError: undefined, lightResult: undefined,
-          snapshot: {}, transport: event.transport ?? 'usb', endpoint: event.port }, `已连接 ${event.port}，设备握手成功。`);
+        state = log({ ...state, connected: true, connectionId: (state.connectionId ?? 0) + 1, busy: false, reconnecting: false, connectionError: undefined, lightResult: undefined,
+          snapshot: {}, samples: [], transport: event.transport ?? 'usb', endpoint: event.port }, `已连接 ${event.port}，设备握手成功。`);
         break;
       case 'reconnecting':
-        state = log({ ...state, connected: false, busy: true, reconnecting: true, snapshot: {}, lightResult: undefined },
+        state = log({ ...state, connected: false, busy: true, reconnecting: true, snapshot: {}, samples: [], lightResult: undefined },
           `正在自动重连（${event.attempt}/5），${event.delay} 秒后重试，可取消。`);
         break;
       case 'status':
         if (state.snapshot.monitorRequested && !event.monitorRequested && event.state?.mode === 'local') {
           state = log(state, '设备已退出监控，恢复本地控制。');
         }
-        state = { ...state, snapshot: event };
+        {
+          const ms = event.diagnostics?.lastRoundTripMs;
+          const samples = typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 && event.state
+            ? [...(state.samples ?? []), { at: Date.now(), ms, status: event.diagnostics?.statusReplies ?? 0, other: event.diagnostics?.otherReplies ?? 0 }].slice(-60) : [];
+          state = { ...state, snapshot: event, samples };
+        }
         break;
       case 'command':
         state = log({ ...state, busy: false,
@@ -121,14 +130,14 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
           : event.error!);
         break;
       case 'update-error':
-        state = { ...state, snapshot: { ...state.snapshot, state: null, lightOutput: null, lightOutputAt: null, weeklyQuota: null } };
+        state = { ...state, samples: [], snapshot: { ...state.snapshot, activeSessions: [], state: null, lightOutput: null, lightOutputAt: null, weeklyQuota: null } };
         if (state.notice !== errorText(event.error!)) state = log(state, errorText(event.error!));
         break;
       case 'connection-error':
         state = log({ ...state, reconnecting: false, connectionError: errorText(event.error!) }, `${errorText(event.error!)} 请检查后手动连接。`);
         break;
       case 'disconnected':
-        state = log({ ...state, connected: false, busy: false, reconnecting: false, snapshot: {}, lightResult: undefined },
+        state = log({ ...state, connected: false, busy: false, reconnecting: false, snapshot: {}, samples: [], lightResult: undefined },
           state.connectionError ? state.notice : event.releaseConfirmed ? event.monitorOff ? '已断开，设备确认监控输出关闭。' : '已断开，设备确认释放控制。'
             : '连接已关闭，未收到释放确认；设备由既有租约规则回退。');
         break;
@@ -156,7 +165,7 @@ export function useDevice() {
   const native = isTauri();
   const manuallyDisconnected = useRef(false);
   const [state, setState] = useState<State>({ ready: false, connected: false, busy: false, demo: false,
-    ports: [], settings: { port: '', root: '', bindings: '' }, snapshot: {}, logs: [],
+    ports: [], settings: { port: '', root: '', bindings: '' }, snapshot: {}, samples: [], logs: [],
     notice: native ? '正在启动设备后台…' : '浏览器仅预览界面，请打开桌面程序连接设备。' });
   const report = useCallback((text: string) => setState(value => log(value, text)), []);
   const request = useCallback(async (action: string, body: RequestBody = null) => {
@@ -193,7 +202,7 @@ export function useDevice() {
         //  回复后再安排下一轮，不堆积请求或干预窗口缩放 / Schedule after the reply without piling up requests or interfering with resize
         timer = setTimeout(poll, 100);
       } catch (error) {
-        if (!disposed) setState(value => log({ ...value, ready: false, connected: false, busy: false, snapshot: {} }, String(error)));
+        if (!disposed) setState(value => log({ ...value, ready: false, connected: false, busy: false, snapshot: {}, samples: [] }, String(error)));
       }
     }
     invoke<Reply>('request', { message: { action: 'init', body: null } }).then(reply => {
@@ -236,7 +245,7 @@ export function useDevice() {
       lightResult: action === 'light' ? 'pending' : value.lightResult,
       pairingInspection: action === 'inspect-wireless' ? undefined : value.pairingInspection }));
     try { await request(action, body); }
-    catch (error) { setState(value => log({ ...value, busy: false, ready: false, snapshot: {},
+    catch (error) { setState(value => log({ ...value, busy: false, ready: false, snapshot: {}, samples: [],
       lightResult: action === 'light' ? 'failed' : value.lightResult }, String(error))); }
   }
   async function refresh() {

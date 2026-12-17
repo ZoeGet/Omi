@@ -120,6 +120,9 @@ class UsbClient:
                 reply = self._receive(started + self.timeout, matches)
                 result = self.host.accept(reply)
                 elapsed = (self.clock() - started) * 1000
+                group = "statusReplies" if message["type"] in ("heartbeat", "snapshot") else "otherReplies"
+                self.diagnostics[group] = self.diagnostics.get(group, 0) + 1
+                self.diagnostics["lastRoundTripMs"] = elapsed
                 self.diagnostics["maxRoundTripMs"] = max(self.diagnostics["maxRoundTripMs"], elapsed)
                 self.round_trips.append(dict(command=message["type"], sequence=message["seq"],
                                              retry=attempt, milliseconds=elapsed))

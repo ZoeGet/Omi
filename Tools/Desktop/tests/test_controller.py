@@ -40,6 +40,21 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             self.control.light(setting(brightness=256))
 
+    def test_reconnect_drops_preceding_firmware_identity(self):
+        self.client.host.firmware = "omi-debug"
+        self.client.host.firmware_version = "0.1.0"
+        self.assertEqual(self.control.snapshot()["firmware"], "omi-debug")
+        self.assertEqual(self.control.snapshot()["firmwareVersion"], "0.1.0")
+        self.control.connect()
+        self.assertIsNone(self.control.snapshot()["firmware"])
+        self.assertIsNone(self.control.snapshot()["firmwareVersion"])
+
+    def test_local_preset_follows_the_current_connection(self):
+        self.client.host.local_preset = setting(brightness=24)
+        self.assertEqual(self.control.snapshot()['localPreset'], setting(brightness=24))
+        self.control.connect()
+        self.assertIsNone(self.control.snapshot()['localPreset'])
+
     def test_brightness_limit_follows_the_current_connection(self):
         self.assertIsNone(self.control.snapshot()['brightnessLimit'])
         self.client.host.brightness_limit = 16
@@ -69,6 +84,25 @@ class ControllerTests(unittest.TestCase):
         self.client = SimulatedClient()
         self.control = ControlSession(self.client, demo_reader)
         self.control.connect()
+
+    def test_desktop_sessions_are_local_and_cleared(self):
+        def reader():
+            view = demo_reader()
+            view["sessions"][0].update(displayStatus="waitingApproval", lastObservedStatus="waitingApproval",
+                                       lastObservedAtUtc=view["evaluatedAtUtc"])
+            return view
+        self.control.reader = reader
+        self.control.monitor()
+        with patch.object(self.control.bridge.task_cards, "read_titles"):
+            self.control.bridge.task_cards.titles = {"demo": "Test title"}
+            self.control.tick()
+        item, = self.control.snapshot()["activeSessions"]
+        self.assertEqual(item["title"], "Test title")
+        self.assertEqual(item["status"], "waitingApproval")
+        self.assertTrue(item["updatedAt"])
+        self.assertNotIn("Test title", str(self.control.bridge.report))
+        self.control.local()
+        self.assertEqual(self.control.snapshot()["activeSessions"], [])
 
     def test_monitor_profiles_save_readback_conflict_and_failure(self):
         import copy

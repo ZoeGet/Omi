@@ -155,6 +155,9 @@ class ControlSession:
         source = "inactive" if not self.monitor_requested else "valid" if (
             self.state and self.state.get("leaseActive") and self.state.get("displayStatus") != "unknown") else "unavailable"
         return dict(state=copy.deepcopy(self.state), monitorRequested=self.monitor_requested,
+                    activeSessions=copy.deepcopy(self.bridge.active_sessions) if (
+                        current and self.monitor_requested and self.bridge and source == "valid"
+                        and self.state.get("monitorOutput") == "connected") else [],
                     monitorSource=dict(state=source, reasons=sorted(self.bridge.unknown_reasons) if self.bridge else []),
                     taskScreenSupported=bool(self.client.host and getattr(self.client.host, "task_cards", False)),
                     lightOutputSupported=getattr(host, "light_output_supported", False),
@@ -162,7 +165,10 @@ class ControlSession:
                     lightOutputAt=getattr(host, "light_output_at", None) if current else None,
                     weeklyQuotaSupported=getattr(host, "weekly_quota", False),
                     weeklyQuota=copy.deepcopy(self.weekly) if current and self.monitor_requested else None,
-                    brightnessLimit=getattr(self.client.host, "brightness_limit", None),
+                    firmware=getattr(host, "firmware", None),
+                    firmwareVersion=getattr(host, "firmware_version", None),
+                    brightnessLimit=getattr(host, "brightness_limit", None),
+                    localPreset=copy.deepcopy(getattr(host, "local_preset", None)) if current else None,
                     monitorLights=self.monitor_lights,
                     monitorGreenOff=self.monitor_green_off,
                     operations=sorted(self.operations), monitorProfile=copy.deepcopy(self.monitor_profile), lastLight=copy.deepcopy(self.last_light),
