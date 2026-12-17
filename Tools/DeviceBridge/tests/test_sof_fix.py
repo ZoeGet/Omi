@@ -10,6 +10,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Firmware/scripts")
 from usb_sof_fix import EXPECTED_SHA256, OLD_BLOCK, NEW_BLOCK, patch_source, tick_function
 
 
+class Pcb1ConfigurationTests(unittest.TestCase):
+    def test_only_production_and_serial_diagnostics(self):
+        config = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
+        config.read(Path(__file__).resolve().parents[3] / "Firmware/platformio.ini", encoding="utf-8")
+        self.assertEqual(config["platformio"]["default_envs"], "omi")
+        self.assertEqual({s for s in config if s.startswith("env:")}, {"env:omi", "env:omi-debug"})
+        production = config["env:omi"]
+        debug = config["env:omi-debug"]
+        self.assertEqual(set(debug), {"extends", "build_flags"})
+        self.assertEqual(debug["extends"], "env:omi")
+        self.assertEqual(debug["build_flags"].split(),
+                         ["${env:omi.build_flags}", "-DOMIPET_DIAGNOSTICS=1"])
+        for section in (config["env"], production):
+            self.assertNotIn("extra_scripts", section)
+            self.assertNotIn("OMIPET_DIAGNOSTICS", section["build_flags"])
+        self.assertIn("-DOMIPET_PROTOCOL_USB=1", production["build_flags"].split())
+        self.assertIn("-DOMIPET_MONITOR_GREEN_OFF=1", production["build_flags"].split())
+        args = production["board_build.cmake_extra_args"].split()
+        for flag in ("PCB1", "PCB1_DAILY", "USB_SOF_FIX", "USB_TX_TEST", "USB_CONSOLE_TEST",
+                     "RAINBOW_TEST", "NETWORK_TASK_TEST", "POWER_PROBE", "POWER_UI",
+                     "BATTERY_MANAGEMENT", "PCB1_WIRELESS", "WIFI_PAIRING", "WIFI_CONTROL",
+                     "LIGHT_READBACK", "WEEKLY_QUOTA", "AHT20_ENCLOSURE"):
+            self.assertIn(f"-DOMIPET_{flag}=ON", args)
+        for flag in ("BOOT_RAINBOW_10MIN", "RMT_BLACK", "OFFLINE_LED_TEST", "AHT20_NO_OFFSETS"):
+            self.assertNotIn(f"-DOMIPET_{flag}=ON", args)
+
 class SofFixTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,6 +55,22 @@ class SofFixTests(unittest.TestCase):
         self.assertIn("#define USJ_DISCONNECT_CONFIRM_PERIOD_MS    5", fixed)
         self.assertIn("esp_register_freertos_tick_hook(usb_serial_jtag_sof_tick_hook)", fixed)
         self.assertEqual(fixed.count(NEW_BLOCK), 1)
+
+    def test_tx_changes_are_opt_in_and_confined_to_output(self):
+        stable = patch_source(self.original).decode("utf-8")
+        test = patch_source(self.original, tx_test=True).decode("utf-8")
+        self.assertNotIn("omiFullPacket", stable)
+        self.assertEqual(tick_function(stable), tick_function(test))
+        self.assertEqual(test.count("!USB_SERIAL_JTAG.int_raw.serial_in_empty_int_raw"), 2)
+        self.assertEqual(test.count("else if (omiFullPacket)"), 1)
+        rx_start = "if (usbjtag_intr_status & USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT)"
+        write_start = "size_t HWCDC::write(const uint8_t"
+        self.assertEqual(stable.split(rx_start)[1].split(write_start)[0],
+                         test.split(rx_start)[1].split(write_start)[0])
+        self.assertEqual(stable.split("void HWCDC::flush(void)")[1],
+                         test.split("void HWCDC::flush(void)")[1])
+        with self.assertRaises(ValueError):
+            patch_source(self.original + b"\n", tx_test=True)
 
     def test_other_sdk_and_double_patch_rejected(self):
         for data in (self.original + b"\n", patch_source(self.original)):
@@ -68,7 +110,12 @@ class SofFixTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 config = configparser.ConfigParser(interpolation=None)
                 config.read(output, encoding="utf-8")
+                self.assertEqual(config["platformio"]["default_envs"], "esp32-s3-devkitc-1")
+                self.assertEqual(set(config.sections()), {"platformio", "env:esp32-s3-devkitc-1"})
                 options = config["env:esp32-s3-devkitc-1"]
+                self.assertEqual(options["extra_scripts"], "pre:scripts/generate_model.py")
+                self.assertNotIn("OMIPET_MONITOR_LIGHTS", options["build_flags"])
+                self.assertNotIn("OMIPET_DIAGNOSTICS", options["build_flags"])
                 self.assertEqual("board_build.cmake_extra_args" in options, enabled)
                 if enabled:
                     self.assertEqual(options["board_build.cmake_extra_args"], "-DOMIPET_USB_SOF_FIX=ON")
