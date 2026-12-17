@@ -1,10 +1,8 @@
 import { useRef } from 'react';
 
-const minimum = 160;
 const maximum = 320;
-const clamp = (value: number) => Math.min(maximum, Math.max(minimum, value));
-
-export function SidebarResize({ width, change }: { width: number; change: (width: number) => void }) {
+export function SidebarResize({ width, change, minimum = 160 }: { minimum?: number; width: number; change: (width: number) => void }) {
+  const clamp = (value: number) => Math.min(maximum, Math.max(minimum, value));
   const drag = useRef<{ id: number; x: number; width: number } | null>(null);
   return <div role="separator" aria-label="调整侧栏宽度" aria-orientation="vertical" tabIndex={0}
     aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={width} className="sidebar-resize"
