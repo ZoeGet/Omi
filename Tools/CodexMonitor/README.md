@@ -6,7 +6,7 @@ Windows 主机端工具，读取 Codex Hook 的生命周期 JSON，按会话、�
 
 1. 在 [Windows 控制中心](../Desktop/QUICK_START.md#开启-codex-任务监控)断开设备，选择实际运行的 Codex 程序并安装监控组件。
 2. 在 Codex 中审查并信任 Omi Hook。执行一次普通工具操作，再回到 Omi 点击“重新检测监控”。
-3. 连接设备并开启“Codex 监控”。短按 KEY1 可查看任务页。
+3. 连接设备并开启“Codex 监控”。短按 Function 可查看任务页。
 
 ## 从事件到设备显示
 
