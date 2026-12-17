@@ -1172,6 +1172,9 @@ void loop() {
   updateProtocolInput();
 #if OMIPET_DESKTOP_CONTROL
   updateDesktopLightCommand();
+#if OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
+  OmiPetProtocol::flushLocalBrightness();
+#endif
 #endif
 #if OMIPET_MONITOR_LIGHTS
   updateMonitorLights();

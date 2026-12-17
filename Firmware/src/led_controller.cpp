@@ -377,10 +377,11 @@ void EffectController::refresh() {
 //  原子更新动效配置，保留现有动画实现和时序 / Update effect configuration together while preserving existing renderers and timing
 void EffectController::setConfiguration(EffectMode mode, uint8_t red,
                                         uint8_t green, uint8_t blue) {
+  //  仅调整亮度时沿用动画起点 / Preserve the animation phase when only the brightness changes
+  if (mode != mode_ || red != red_ || green != green_ || blue != blue_) selectMode(mode);
   red_ = red;
   green_ = green;
   blue_ = blue;
-  selectMode(mode);
   render(millis(), true);
 }
 

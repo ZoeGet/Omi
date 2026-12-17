@@ -11,7 +11,8 @@
 
 using namespace OmiPetProtocol;
 FakeSerial Serial;
-uint32_t millis() { return 0; }
+static uint32_t clockMs = 0;
+uint32_t millis() { return clockMs; }
 static bool outputAvailable = true;
 bool OmiPetLed::readLightOutput(LightOutput& output) {
   output.owner = "monitor";
@@ -188,6 +189,31 @@ int main() {
   rememberLocalPreset(LocalLightCommand{});
   failCommit = false;
   require(localPreset().brightness == 23, "failed write keeps prior preset");
+  clockMs = UINT32_MAX - 500;
+  light = localPreset();
+  for (unsigned n = 0; n <= 32; ++n) {
+    light.brightness = n;
+    rememberLocalPreset(light);
+    require(localPreset().brightness == n, "brightness visible immediately");
+    clockMs += 10;
+    flushLocalBrightness();
+  }
+  clockMs += 989;
+  flushLocalBrightness();
+  require(writes == count+2 && localRecord[5] == 23, "no writes before quiet period");
+  ++clockMs;
+  flushLocalBrightness();
+  flushLocalBrightness();
+  beginMonitorProfiles();
+  require(writes == count+3 && localPreset().brightness == 32 && durable == good, "one durable brightness write");
+  light.brightness = 8;
+  rememberLocalPreset(light);
+  light.brightness = 32;
+  rememberLocalPreset(light);
+  clockMs += 1000;
+  flushLocalBrightness();
+  require(writes == count+3, "return to saved level skips write");
+  std::cout << "PASS live_brightness_persistence_and_rollover\n";
   localRecord[1] = 99; beginMonitorProfiles();
   require(localPreset().effect == LocalLightEffect::Rainbow && localPreset().brightness == 16, "invalid preset");
   std::cout << "PASS local_preset_reboot_off_and_isolation\n";

@@ -11,6 +11,10 @@ constexpr size_t kRecordBytes = 30;
 nvs_handle_t handle = 0;
 bool ready = false;
 LocalLightCommand local;
+LocalLightCommand saved;
+constexpr uint32_t kBrightnessSaveDelayMs = 1000;
+uint32_t brightnessChangedAt = 0;
+bool brightnessPending = false;
 
 void loadLocalPreset() {
   local = LocalLightCommand{};
@@ -41,18 +45,41 @@ bool persist(const MonitorProfiles& profiles) {
 
 const LocalLightCommand& localPreset() { return local; }
 
-void rememberLocalPreset(const LocalLightCommand& command) {
-  //  关灯和重复应用不改偏好，也不写闪存 / Off and repeated commands leave the preset and flash untouched
-  if (command.effect == LocalLightEffect::Off ||
-      (command.effect == local.effect && command.red == local.red && command.green == local.green &&
-       command.blue == local.blue && command.brightness == local.brightness)) return;
-  const uint8_t record[] = {1, static_cast<uint8_t>(command.effect), command.red, command.green,
-                            command.blue, command.brightness};
+namespace {
+bool sameEffect(const LocalLightCommand& a, const LocalLightCommand& b) {
+  return a.effect == b.effect && a.red == b.red && a.green == b.green && a.blue == b.blue;
+}
+
+void saveLocalPreset() {
+  brightnessPending = false;
+  if (sameEffect(saved, local) && saved.brightness == local.brightness) return;
+  const uint8_t record[] = {1, static_cast<uint8_t>(local.effect), local.red, local.green,
+                            local.blue, local.brightness};
   if (!ready || nvs_set_blob(handle, "local", record, sizeof(record)) != ESP_OK || nvs_commit(handle) != ESP_OK) {
     Serial.println("[LED] local_preset=save-failed");
+    local = saved;
     return;
   }
+  saved = local;
+}
+}
+
+void rememberLocalPreset(const LocalLightCommand& command) {
+  if (command.effect == LocalLightEffect::Off) return;
+  const bool brightnessOnly = sameEffect(command, local);
+  if (brightnessOnly && command.brightness == local.brightness) return;
   local = command;
+  if (!brightnessOnly) {
+    saveLocalPreset();
+    return;
+  }
+  //  立即回读最新值，等连续调光结束再写闪存 / Report each change immediately and persist after the drag settles
+  brightnessPending = true;
+  brightnessChangedAt = millis();
+}
+
+void flushLocalBrightness() {
+  if (brightnessPending && millis() - brightnessChangedAt >= kBrightnessSaveDelayMs) saveLocalPreset();
 }
 
 void beginMonitorProfiles() {
@@ -79,6 +106,8 @@ void beginMonitorProfiles() {
     } else if (status != ESP_ERR_NVS_NOT_FOUND) result = "invalid-defaults";
   }
   loadLocalPreset();
+  saved = local;
+  brightnessPending = false;
   monitorProfiles.initialize(loaded, persist);
   Serial.printf("[MONITOR_CONFIG] load=%s revision=%lu\n", result, static_cast<unsigned long>(loaded.revision));
 }

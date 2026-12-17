@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 #include "led_controller.h"
 
 uint32_t gNowMs = 100;
@@ -11,7 +12,7 @@ int main() {
   OmiPetLed::EffectController monitor(strip);
   strip.begin(16);
   local.begin();
-  local.setRainbow();
+  local.setConfiguration(OmiPetLed::EffectMode::Rainbow, 255, 255, 255);
   assert(strip.pixels().getPixelColor(0) == 0x100000);
   for (uint16_t i = 1; i < OmiPetLed::kLedCount; ++i) {
     assert(strip.pixels().getPixelColor(i) != 0);
@@ -20,6 +21,12 @@ int main() {
   gNowMs += 3600;
   local.update();
   assert(strip.pixels().getPixelColor(0) == 0x001010);
+  for (int brightness : {32, 0, 8, 16}) {
+    strip.setBrightness(brightness);
+    local.setConfiguration(OmiPetLed::EffectMode::Rainbow, 255, 255, 255);
+    assert(strip.pixels().getPixelColor(0) == static_cast<uint32_t>(brightness * 0x101));
+  }
+  std::puts("PASS brightness_keeps_rainbow_phase");
   gNowMs += 3600;
   local.update();
   assert(strip.pixels().getPixelColor(0) == 0x100000);
