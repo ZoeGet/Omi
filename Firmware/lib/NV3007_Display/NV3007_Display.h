@@ -27,7 +27,8 @@ class Display {
   Display();
 
   //  初始化 GPIO、SPI、复位时序和面板寄存器 / Initialize GPIO, SPI, reset timing, and panel registers
-  bool begin(uint32_t frequency = 8000000UL);  //  初始化 SPI 时钟频率，单位 Hz / SPI clock frequency for initialization in Hz
+  //  像素时钟为零时沿用命令时钟，单位 Hz / A zero pixel clock inherits the command clock, in Hz
+  bool begin(uint32_t frequency = 8000000UL, uint32_t pixelFrequency = 0);
 
   //  设置显示方向 / Set display rotation
   void setRotation(uint8_t rotation);
@@ -107,7 +108,7 @@ class Display {
 
   SPIClass& spi_;
   SPISettings settings_;
-  uint32_t frequency_ = 8000000UL;
+  SPISettings pixelSettings_;
   uint8_t rotation_ = 0;
   uint8_t madctl_ = 0x00;
   uint16_t width_ = kPanelWidth;

@@ -5,6 +5,17 @@
 namespace OmiPetDisplay {
 namespace {
 
+//  ESP32 的 writePixels 按 32 位读源数据；单独发首尾像素以保持对齐且不越界 / ESP32 writePixels reads words, so handle unaligned ends separately
+void writeSpan(SPIClass& spi, const uint16_t* pixels, uint32_t count) {
+  if (count && (reinterpret_cast<uintptr_t>(pixels) & 3U)) {
+    spi.write16(*pixels++);
+    --count;
+  }
+  const uint32_t pairs = count / 2;
+  if (pairs) spi.writePixels(pixels, pairs * 4);
+  if (count & 1U) spi.write16(pixels[count - 1]);
+}
+
 uint16_t blendColor565(uint16_t foreground, uint16_t background,
                        uint8_t coverage) {
   const uint16_t inverse = static_cast<uint16_t>(255U - coverage);
@@ -182,12 +193,12 @@ constexpr Display::InitCommand kInitSequence[] = {  //  厂家提供的面板初
 
 //  创建显示驱动对象，默认使用 8 MHz、MSB 优先的 SPI 配置 / Create the display driver with default 8 MHz MSB-first SPI settings
 Display::Display()
-    : spi_(SPI), settings_(SPISettings(8000000UL, MSBFIRST, SPI_MODE0)) {}
+    : spi_(SPI), settings_(8000000UL, MSBFIRST, SPI_MODE0), pixelSettings_(settings_) {}
 
 //  初始化 GPIO、SPI、复位时序和厂家寄存器 / Initialize GPIO, SPI, reset timing, and vendor registers
-bool Display::begin(uint32_t frequency) {
-  frequency_ = frequency;
-  settings_ = SPISettings(frequency_, MSBFIRST, SPI_MODE0);
+bool Display::begin(uint32_t frequency, uint32_t pixelFrequency) {
+  settings_ = SPISettings(frequency, MSBFIRST, SPI_MODE0);
+  pixelSettings_ = SPISettings(pixelFrequency ? pixelFrequency : frequency, MSBFIRST, SPI_MODE0);
 
   //  配置控制引脚并设置安全默认电平 / Configure control pins and safe default levels
   pinMode(kCsPin, OUTPUT);
@@ -318,14 +329,19 @@ void Display::setAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1,
 
 //  连续发送指定数量的 RGB565 像素颜色 / Send one RGB565 color for a specified number of pixels
 void Display::writeColor(uint16_t color, uint32_t count) {
-  const uint8_t high = static_cast<uint8_t>(color >> 8);
-  const uint8_t low = static_cast<uint8_t>(color);
-  spi_.beginTransaction(settings_);
+  spi_.beginTransaction(pixelSettings_);
   digitalWrite(kCsPin, LOW);
   digitalWrite(kDcPin, HIGH);
-  while (count-- > 0) {
-    spi_.transfer(high);
-    spi_.transfer(low);
+  if (count == 1) {
+    spi_.write16(color);
+  } else {
+    alignas(4) uint16_t block[32];
+    for (auto& pixel : block) pixel = color;
+    while (count >= 32) {
+      spi_.writePixels(block, sizeof(block));
+      count -= 32;
+    }
+    writeSpan(spi_, block, count);
   }
   digitalWrite(kCsPin, HIGH);
   spi_.endTransaction();
@@ -372,13 +388,14 @@ void Display::fillRect(int16_t x, int16_t y, int16_t width, int16_t height,
 //  裁剪并发送 RGB565 位图像素 / Clip and transmit an RGB565 bitmap
 void Display::drawBitmap(int16_t x, int16_t y, uint16_t width,
                          uint16_t height, const uint16_t* pixels) {
-  if (!initialized_ || width == 0 || height == 0 || pixels == nullptr) {
+  if (!initialized_ || width == 0 || height == 0 || pixels == nullptr ||
+      x >= width_ || y >= height_ || x + int32_t(width) <= 0 || y + int32_t(height) <= 0) {
     return;
   }
 
   const uint16_t sourceWidth = width;
-  int16_t sourceX = 0;
-  int16_t sourceY = 0;
+  uint16_t sourceX = 0;
+  uint16_t sourceY = 0;
   if (x < 0) {
     sourceX = -x;
     width = static_cast<uint16_t>(width + x);
@@ -403,17 +420,16 @@ void Display::drawBitmap(int16_t x, int16_t y, uint16_t width,
                             static_cast<uint16_t>(x + width - 1),
                             static_cast<uint16_t>(y + height - 1));
 
-  spi_.beginTransaction(settings_);
+  spi_.beginTransaction(pixelSettings_);
   digitalWrite(kCsPin, LOW);
   digitalWrite(kDcPin, HIGH);
-  for (uint16_t row = 0; row < height; ++row) {
-    const uint16_t* sourceRow =
-        pixels + static_cast<size_t>(sourceY + row) * sourceWidth + sourceX;
-    for (uint16_t column = 0; column < width; ++column) {
-      const uint16_t color = sourceRow[column];
-      spi_.transfer(static_cast<uint8_t>(color >> 8));
-      spi_.transfer(static_cast<uint8_t>(color));
-    }
+  const uint16_t* start = pixels + static_cast<size_t>(sourceY) * sourceWidth + sourceX;
+  //  连续色块整块发送，左右裁剪时按原行跨度取像素 / Send contiguous tiles in one call and preserve the source stride for clipped rows
+  if (width == sourceWidth) {
+    writeSpan(spi_, start, static_cast<uint32_t>(width) * height);
+  } else {
+    for (uint16_t row = 0; row < height; ++row)
+      writeSpan(spi_, start + static_cast<size_t>(row) * sourceWidth, width);
   }
   digitalWrite(kCsPin, HIGH);
   spi_.endTransaction();

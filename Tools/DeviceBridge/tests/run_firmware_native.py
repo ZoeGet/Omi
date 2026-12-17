@@ -88,6 +88,12 @@ def main():
              path(native / "task_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
              "-o", path(output / "task_ui_native")])
         task_ui_result = run([path(output / "task_ui_native")])
+        lcd = repository / "Firmware/lib/NV3007_Display"
+        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+             "-I" + path(native / "lcd_spi"), "-I" + path(lcd),
+             path(native / "lcd_spi_native.cpp"), path(lcd / "NV3007_Display.cpp"),
+             "-o", path(output / "lcd_spi_native")])
+        lcd_result = run([path(output / "lcd_spi_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-DOMIPET_PCB1=1", "-DOMIPET_POWER_PROBE=1",
              "-I" + path(native / "task_ui"), "-I" + path(includes),
@@ -261,6 +267,7 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(cutoff_output, end="")
         print(audio_result.stdout, end="")
         print(task_ui_result.stdout, end="")
+        print(lcd_result.stdout, end="")
         print(power_result.stdout, end="")
         print(*power_ui_tests, sep="\n")
         print(*battery_tests, sep="\n")
@@ -269,6 +276,7 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(orange_result.stdout, end="")
         print(monitor_transport_result.stdout, end="")
         report = dict(result="pass", configChecks=19,
+                      lcdSpiTests=[line[5:] for line in lcd_result.stdout.splitlines() if line.startswith("PASS ")],
                       nativeTests=[line[5:] for line in result.stdout.splitlines() if line.startswith("PASS ")],
                       sessionTests=[line[5:] for line in session_result.stdout.splitlines() if line.startswith("PASS ")],
                       transportTests=[line[5:] for line in transport_result.stdout.splitlines() if line.startswith("PASS ")],

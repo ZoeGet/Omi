@@ -1065,14 +1065,19 @@ void setup() {
                              initialBatteryReading.valid);
 
   //  初始化 LCD 并打开背光 / Initialize the LCD and enable the backlight
-  OmiPetDisplay::lcd.begin(8000000UL);
 #if OMIPET_PCB1
+  //  初始化和窗口命令保持原频率，只加速 RGB565 数据 / Keep setup and window commands at the original rate and accelerate RGB565 data only
+  constexpr uint32_t kLcdCommandHz = 8000000UL;
+  constexpr uint32_t kLcdPixelHz = 20000000UL;
+  OmiPetDisplay::lcd.begin(kLcdCommandHz, kLcdPixelHz);
   //  最终板按装配方向使用反向横屏，所有页面共用同一坐标系 / Use reverse landscape for the assembled PCB_1 across all pages
   constexpr uint8_t kPcb1LcdRotation = 2;
   OmiPetDisplay::lcd.setRotation(kPcb1LcdRotation);
   Serial.printf("[LCD] rotation=%u size=%ux%u\n", static_cast<unsigned>(kPcb1LcdRotation),
                 static_cast<unsigned>(OmiPetDisplay::lcd.width()),
                 static_cast<unsigned>(OmiPetDisplay::lcd.height()));
+#else
+  OmiPetDisplay::lcd.begin(8000000UL);
 #endif
   OmiPetDisplay::lcd.setBacklight(true);
 
@@ -1093,7 +1098,15 @@ void setup() {
   OmiPetUi::setDateTime(false, 0, 0, 0, 0, 0);
   //  先绘制界面，再执行可能等待 Wi-Fi 的连接流程 / Draw the UI before starting the potentially waiting Wi-Fi connection flow
   OmiPetUi::setNetworkStatus(false, false, nullptr);
+#if OMIPET_PCB1
+  const uint32_t firstFrameStartUs = micros();
+#endif
   OmiPetUi::begin();
+#if OMIPET_PCB1
+  const uint32_t frameUs = micros() - firstFrameStartUs;
+  Serial.printf("[LCD] command_hz=%u pixel_hz=%u first_frame_us=%u\n",
+                unsigned(kLcdCommandHz), unsigned(kLcdPixelHz), unsigned(frameUs));
+#endif
 
   //  初始化 Wi-Fi；无已保存配置时开启网页配网热点 / Initialize Wi-Fi; start the web portal when no saved configuration exists
 #if OMIPET_OFFLINE_LED_TEST

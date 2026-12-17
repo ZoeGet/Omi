@@ -65,7 +65,7 @@ pio device monitor -p <实际串口> -b 115200
 
 | 模块 | 当前连接 |
 | --- | --- |
-| NV3007 SPI | MOSI 11、SCK 12、DC 9、RES 14、CS 10、背光 21；142×428，横屏 428×142，8 MHz。PCB_1 在开背光前调用 `setRotation(2)` |
+| NV3007 SPI | MOSI 11、SCK 12、DC 9、RES 14、CS 10、背光 21；142×428，横屏 428×142。PCB_1 以 8 MHz 初始化和发送命令，20 MHz 批量写入 RGB565 像素，开背光前调用 `setRotation(2)` |
 | AHT20 I²C | SDA 39、SCL 38，地址 `0x38`，100 kHz，外部上拉至 3.3 V |
 | WS2812B-2020-V6 | 15 颗，数据 GPIO47，经 330 Ω 到首颗，GRB/800 kHz，电源为 +3V3 |
 | Function | GPIO15，外部上拉，低有效。短按切页，长按约 3 秒进入配对页 |
