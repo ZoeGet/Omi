@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, FluentProvider } from '@fluentui/react-components';
 import { pages, Sidebar, Toolbar } from './Navigation';
 import { useDevice } from './backend';
-import { useLiveBrightness } from './useLiveBrightness';
+import { localSelection, useLiveBrightness } from './useLiveBrightness';
 import { Overview } from './Overview';
 import { LocalLights, type LightDraft } from './LocalLights';
 import { brightnessCeiling, defaultBrightness } from './brightness';
@@ -37,7 +37,8 @@ export function Desktop({ device, appearance: { dark, theme, preference, setPref
   const changeLight = (draft: LightDraft) => setEdit({ connection: device.connectionId, draft });
   //  只在当前连接保留草稿，设备偏好独立于监控和实际开关状态 / Keep drafts on this connection, separate from monitoring and live power
   const pending = edit && edit.connection === device.connectionId ? edit.draft : null;
-  const preset = localPreset ? { ...localPreset, color: lightColor(localPreset) }
+  const selection = localSelection(device.snapshot);
+  const preset = selection ? { ...selection, color: lightColor(selection) }
     : { color: '#FFFFFF', brightness: defaultBrightness, effect: 'rainbow' };
   const draft = pending ?? preset;
   const light = { ...draft, brightness: Math.min(draft.brightness, brightnessCeiling(brightnessLimit)) };

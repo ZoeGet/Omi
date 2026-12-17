@@ -40,6 +40,22 @@ beforeEach(() => {
 });
 
 describe('USB desktop', () => {
+  it('shows and adjusts the startup rainbow without applying the saved effect on connect', async () => {
+    render(<App />);
+    const saved = { effect: 'sweep', red: 15, green: 80, blue: 200, brightness: 24 };
+    await connect(status({ brightnessLimit: 32, localPreset: saved, lightOutputSupported: true,
+      lightOutput: { owner: 'local', source: 'none', status: '', reason: 'active', effect: 'rainbow',
+        red: 0, green: 0, blue: 0, brightness: 16, remainingSeconds: -1 } }));
+    const slider = screen.getByRole('slider', { name: '灯光亮度' });
+    expect(slider.getAttribute('aria-valuetext')).toBe('50%');
+    expect(screen.getByRole('button', { name: '彩虹' }).getAttribute('aria-pressed')).toBe('true');
+    const commands = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light');
+    expect(commands()).toHaveLength(0);
+    fireEvent.change(slider, { target: { value: 12 } });
+    await waitFor(() => expect(commands()).toHaveLength(1));
+    expect(commands()[0][1].message.body).toEqual({ ...saved, effect: 'rainbow', brightness: 12 });
+  });
+
   it('uses 50% offline, reads the saved local preset, and never sends it on reconnect', async () => {
     render(<App />);
     const slider = () => screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement;

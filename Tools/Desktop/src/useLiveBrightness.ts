@@ -1,9 +1,17 @@
 import { useLayoutEffect, useState } from 'react';
-import type { Light } from './backend';
+import type { Light, Snapshot } from './backend';
 import type { Device } from './Surface';
 import { brightnessCeiling } from './brightness';
 
 type Adjustment = { connection?: number; target: Light; sent?: number };
+
+//  开机彩虹独立于上次保存的灯效，沿用手选颜色供切回单色使用 / Keep the startup rainbow separate from the preset and retain the selected RGB for single-color modes
+export function localSelection({ lightOutput, localPreset }: Pick<Snapshot, 'lightOutput' | 'localPreset'>) {
+  if (lightOutput?.owner === 'local' && lightOutput.source === 'none' && lightOutput.effect === 'rainbow') {
+    return { ...(localPreset ?? { red: 255, green: 255, blue: 255 }), effect: 'rainbow', brightness: lightOutput.brightness };
+  }
+  return localPreset;
+}
 
 export function useLiveBrightness(device: Device) {
   const [adjustment, setAdjustment] = useState<Adjustment | null>(null);
@@ -33,7 +41,7 @@ export function useLiveBrightness(device: Device) {
     const live = snapshot.lightOutput;
     const last = snapshot.lastLight;
     const base = current?.target ?? (live?.owner === 'local' && live.effect !== 'off' && live.effect !== 'rainbow'
-      ? live : snapshot.localPreset ?? (last && last.effect !== 'off' ? last : undefined));
+      ? live : localSelection(snapshot) ?? (last && last.effect !== 'off' ? last : undefined));
     const { effect, red, green, blue } = base ?? { effect: 'rainbow', red: 255, green: 255, blue: 255 };
     const target = { effect, red, green, blue, brightness: Math.min(brightness, brightnessCeiling(snapshot.brightnessLimit)) };
     setAdjustment({ connection: connectionId, target, sent: current?.sent });
