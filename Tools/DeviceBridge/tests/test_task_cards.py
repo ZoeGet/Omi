@@ -30,7 +30,36 @@ class TaskCardTests(unittest.TestCase):
             return bytes([0xA5] * 320)
         self.cards = TaskCards(self.index, render)
 
-    def test_titles_stable_slots_waiting_priority_overflow_and_completion(self):
+    def test_second_card_moves_to_first_with_its_own_title(self):
+        value = body(2)
+        self.cards.renderer = lambda title: title.encode().ljust(320, b'\0')
+        first = self.cards.build(value, {})['cards']
+        value['sessions'][0].update(display='idle', observed='idle')
+        remaining = self.cards.build(value, {})
+        self.assertEqual(remaining['active'], 1)
+        self.assertEqual(remaining['cards'], [dict(first[1], slot=0)])
+        self.assertEqual(self.cards.build(value, {}), remaining)
+
+    def test_survivors_keep_relative_order_before_new_and_overflow_cards(self):
+        value = body(6)
+        def check(*ids):
+            result = self.cards.build(value, {})
+            self.assertEqual([(c['slot'], c['id']) for c in result['cards']], list(enumerate(ids)))
+
+        check('s1', 's2', 's3', 's4')
+        value['sessions'].reverse()
+        value['sessions'][3]['display'] = 'waitingApproval'
+        check('s1', 's2', 's3', 's4')
+        value['sessions'] = [s for s in value['sessions'] if s['id'] not in ('s2', 's4')]
+        check('s1', 's3', 's5', 's6')
+        value['sessions'] = value['sessions'][:2] + body(1)['sessions']
+        check('s1', 's5', 's6')
+        value['sessions'] = []
+        check()
+        value = body(1)
+        check('s1')
+
+    def test_titles_stable_order_waiting_priority_overflow_and_completion(self):
         value = body()
         first = self.cards.build(value, {'chat1': 's1'})
         self.assertIn('修复灯光预览', self.rendered)

@@ -68,7 +68,7 @@ class TaskCards:
     def __init__(self, index=None, renderer=render_title):
         self.index = Path(index) if index else Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex'))) / 'session_index.jsonl'
         self.renderer = renderer
-        self.slots = [None] * 4
+        self.slots = []
         self.stamp = None
         self.titles = {}
 
@@ -99,17 +99,15 @@ class TaskCards:
     def build(self, body, aliases):
         self.read_titles()
         active = [s for s in body['sessions'] if s['display'] in ('working', 'waitingApproval')]
-        previous = {key: i for i, key in enumerate(self.slots) if key}
+        previous = {key: i for i, key in enumerate(self.slots)}
         ranked = sorted(active, key=lambda s: (s['display'] != 'waitingApproval', previous.get(s['id'], 4), s['id']))
-        selected = {s['id']: s for s in ranked[:4]}
-        self.slots = [key if key in selected else None for key in self.slots]
-        for entry in ranked[:4]:
-            if entry['id'] not in self.slots:
-                self.slots[self.slots.index(None)] = entry['id']
+        #  等待优先入选，保留已有卡片的相对顺序并从首位连续排列 / Prioritize waiting tasks for selection, then compact survivors in display order
+        selected = [s['id'] for s in ranked[:4]]
+        self.slots = [key for key in self.slots if key in selected]
+        self.slots.extend(key for key in selected if key not in previous)
         real_ids = {alias: key for key, alias in aliases.items()}
         cards = []
         for slot, alias in enumerate(self.slots):
-            if alias is None: continue
             title = self.titles.get(real_ids.get(alias)) or f'Conversation {alias}'
             try:
                 pixels = self.renderer(title)

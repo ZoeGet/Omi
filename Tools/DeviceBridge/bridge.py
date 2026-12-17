@@ -161,7 +161,7 @@ class Bridge:
         self.report["capabilities"] = welcome["body"]
         self.report["freshnessChallengeSupported"] = self.client.host.freshness_challenge
         self.mapper = SnapshotMapper()
-        self.task_cards.slots = [None] * 4
+        self.task_cards.slots.clear()
         if self.interval * 1000 >= self.client.host.lease_ms:
             raise ValueError("Send interval must be shorter than the negotiated lease")
 
