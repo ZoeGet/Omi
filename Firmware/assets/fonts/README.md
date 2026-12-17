@@ -1,6 +1,6 @@
 # Omi UI 字模
 
-`Firmware/include/omi_ui_font.h` 提供设备界面的固定中文、ASCII 和大号数字。字模采用 4 位覆盖率，在 RGB565 区域缓冲中混合。14 像素中文使用 FreeType 单色栅格化，ASCII 和大号文字使用抗锯齿。任务标题由电脑单独生成 160×16 单色位图。
+`Firmware/include/omi_ui_font.h` 提供设备界面的固定中文、ASCII 和大号数字。字模采用 4 位灰度抗锯齿，在 RGB565 区域缓冲中混合。生成器会加深 14、16、18 像素字模的细笔画，保留原字宽和间距。任务标题由电脑单独生成 160×16 单色位图。
 
 来源：[Noto Sans CJK SC Regular](https://github.com/notofonts/noto-cjk/blob/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf)，版本由提交 `f8d157532fbfaeda587e826d4cd5b21a49186f7c` 固定。源文件 SHA256：`2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`。
 
@@ -15,4 +15,10 @@ python Firmware/scripts/generate_ui_font.py <本地字体路径>
 python Firmware/scripts/generate_ui_font.py <本地字体路径> --check
 ```
 
-生成器先核对源字体的 SHA256。`LABELS` 包含“每周限额·剩余”“短按取消”等固定文案，`SIZES` 定义各字号的字符集。修改文案后，请同步更新字符集并重新生成头文件。
+生成器先核对源字体的 SHA256。`LABELS` 包含“每周限额·剩余”“短按 Function 取消”等固定文案，`SIZES` 定义各字号的字符集。修改文案后，请同步更新字符集并重新生成头文件。
+
+## 橘子主题
+
+时钟使用 74 像素数字，配对码使用 46 像素数字。字模生成器为这两个字号增加描边。配对页的 IP 标签和地址共用 24 像素字模和同一条基线。
+
+橘猫表情和图标由 `Firmware/scripts/generate_orange_art.cjs` 绘制，并按行压缩为 RGB565 数据。固件直接读取 `Firmware/include/omi_orange_art.h`，只解码当前刷新区涉及的行。修改插画后，在安装了 Node.js、Playwright 和 Chrome 的环境中，从仓库根目录运行 `node Firmware/scripts/generate_orange_art.cjs` 重新生成。

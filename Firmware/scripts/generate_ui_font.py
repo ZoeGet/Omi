@@ -13,10 +13,14 @@ LABELS = ('桌面伙伴设备温度湿度已连接离线配网中语音就绪正
 SIZES = {
     11: ''.join(chr(i) for i in range(32, 127)) + '°',
     14: ''.join(chr(i) for i in range(32, 127)) + LABELS,
-    24: '-.0123456789',
+    16: ' 0123456789:/-周日一二三四五六设备配对网中等待联校时每限额·剩余',
+    18: ' 0123456789:.-°C%IPWiF' + LABELS,
+    24: '-.0123456789IP',
     27: '我在听',
     39: ' 0123456789',
     43: '-:0123456789',
+    46: ' 0123456789',
+    74: '-:0123456789',
 }
 
 
@@ -26,16 +30,20 @@ def generate(font_path):
     data, glyphs = [], []
     for size, characters in sorted(SIZES.items()):
         font = ImageFont.truetype(str(font_path), size, layout_engine=ImageFont.Layout.BASIC)
+        boost = 0.65 if size in (14, 16, 18) else 0
+        coverage = [round(15 * (v / 255) * (1 + boost * (1 - v / 255))) for v in range(256)]
         for char in sorted(set(characters)):
-            left, top, right, bottom = font.getbbox(char, anchor='ls')
+            stroke = {46: 1, 74: 3}.get(size, 0)
+            left, top, right, bottom = font.getbbox(char, anchor='ls', stroke_width=stroke)
             width, height = right - left, bottom - top
-            advance = round(font.getlength(char))
+            advance = round(font.getlength(char)) + (2 if size == 74 else 0)
             image = Image.new('L', (max(1, width), max(1, height)))
             draw = ImageDraw.Draw(image)
-            if ord(char) > 255 and size <= 14:
-                draw.fontmode = '1'
-            draw.text((-left, -top), char, font=font, anchor='ls', fill=255)
-            alpha = [round(v * 15 / 255) for v in image.tobytes()] if height else []
+            draw.text((-left, -top), char, font=font, anchor='ls', fill=255, stroke_width=stroke)
+            if size == 16 and char == '·':
+                advance = size // 2
+                left -= (width - advance) // 2
+            alpha = [coverage[v] for v in image.tobytes()] if height else []
             offset = len(data)
             data.extend((alpha[i] << 4) | (alpha[i + 1] if i + 1 < len(alpha) else 0)
                         for i in range(0, len(alpha), 2))

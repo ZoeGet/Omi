@@ -211,6 +211,13 @@ def main():
              "-o", path(output / "pairing_button_native")])
         button_result = run([path(output / "pairing_button_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_UI=1", "-DOMIPET_PCB1_WIRELESS=1",
+             "-DOMIPET_PCB1_DAILY=1", "-DOMIPET_WEEKLY_QUOTA=1",
+             "-I" + path(native / "task_ui"), "-I" + path(includes),
+             path(native / "orange_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             "-o", path(output / "orange_ui_native")])
+        orange_result = run([path(output / "orange_ui_native")])
+        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(includes), path(native / "monitor_transport_native.cpp"),
              "-o", path(output / "monitor_transport_native")])
         monitor_transport_result = run([path(output / "monitor_transport_native")])
@@ -259,6 +266,7 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(*battery_tests, sep="\n")
         print(pairing_result.stdout, end="")
         print(button_result.stdout, end="")
+        print(orange_result.stdout, end="")
         print(monitor_transport_result.stdout, end="")
         report = dict(result="pass", configChecks=19,
                       nativeTests=[line[5:] for line in result.stdout.splitlines() if line.startswith("PASS ")],
@@ -278,6 +286,7 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
                       batteryTests=[line[5:] for line in battery_tests if line.startswith("PASS ")],
                       pairingWindowTests=[line[5:] for line in pairing_result.stdout.splitlines() if line.startswith("PASS ")],
                       pairingButtonTests=[line[5:] for line in button_result.stdout.splitlines() if line.startswith("PASS ")],
+                      orangeUiTests=[line[5:] for line in orange_result.stdout.splitlines() if line.startswith("PASS ")],
                       monitorTransportTests=[line[5:] for line in monitor_transport_result.stdout.splitlines() if line.startswith("PASS ")],
                       sofTests=sof_tests,
                       sanitizers=["address", "undefined"],

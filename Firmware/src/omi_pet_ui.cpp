@@ -7,11 +7,18 @@
 
 #include "NV3007_Display.h"
 #include "omi_ui_font.h"
+#if OMIPET_PCB1_DAILY
+#include "omi_orange_art.h"
+#endif
 
 namespace OmiPetUi {
 namespace {
 constexpr int kWidth = OmiPetDisplay::kPanelHeight;
 constexpr int kHeight = OmiPetDisplay::kPanelWidth;
+#if OMIPET_PCB1_DAILY
+constexpr uint16_t kBackground = OmiPetDisplay::Display::color565(255, 207, 91);
+constexpr uint16_t kText = OmiPetDisplay::Display::color565(53, 33, 35);
+#else
 constexpr int kPairingDividerX = 228;
 constexpr uint16_t kBackground = OmiPetDisplay::Display::color565(8, 12, 17);
 constexpr uint16_t kSurface = OmiPetDisplay::Display::color565(21, 28, 36);
@@ -21,6 +28,7 @@ constexpr uint16_t kMuted = OmiPetDisplay::Display::color565(183, 197, 208);
 constexpr uint16_t kAccent = OmiPetDisplay::Display::color565(113, 225, 209);
 constexpr uint16_t kRed = OmiPetDisplay::Display::color565(255, 139, 135);
 constexpr uint16_t kAmber = OmiPetDisplay::Display::color565(244, 199, 107);
+#endif
 
 //  复用原任务卡大小的静态缓冲，所有页面先合成再传输 / Reuse the original card-sized static buffer; composite every page region before transfer
 uint16_t gBuffer[206 * 50];
@@ -31,7 +39,7 @@ struct UiState {
   char temperature[16] = "--";
   char humidity[8] = "--";
   char clock[6] = "--:--";
-  char date[11] = "----/--/--";
+  char date[24] = "----/--/--";
   char voice[24] = "IDLE";
   bool timeValid = false;
   bool network = false;
@@ -169,6 +177,18 @@ void centered(const char* value, int baseline, uint8_t size, uint16_t color = kT
   text(value, (left + right - textWidth(value, size)) / 2, baseline, size, color);
 }
 
+void monochrome(const uint8_t* pixels, int x, int y, int width, int height, uint16_t color) {
+  for (int row = std::max(y, gY); row < std::min(y + height, gY + gHeight); ++row) {
+    for (int col = std::max(x, gX); col < std::min(x + width, gX + gWidth); ++col) {
+      const unsigned bit = (row - y) * width + col - x;
+      if (pixels[bit / 8] & (0x80U >> (bit % 8))) pixel(col, row, color);
+    }
+  }
+}
+
+#if OMIPET_PCB1_DAILY
+#include "omi_orange_ui.inc"
+#else
 void face(int x, int y, bool listening) {
   rect(x, y, 66, 56, kSurface, 18);
   rect(x + 15, y + 18, 8, listening ? 18 : 13, kAccent, 4);
@@ -270,15 +290,6 @@ void dashboard() {
   if (!gState.timeValid) text("等待联网校时", 332, 137, 14, kMuted);
 }
 
-void monochrome(const uint8_t* pixels, int x, int y, int width, int height, uint16_t color) {
-  for (int row = std::max(y, gY); row < std::min(y + height, gY + gHeight); ++row) {
-    for (int col = std::max(x, gX); col < std::min(x + width, gX + gWidth); ++col) {
-      const unsigned bit = (row - y) * width + col - x;
-      if (pixels[bit / 8] & (0x80U >> (bit % 8))) pixel(col, row, color);
-    }
-  }
-}
-
 void tasks() {
   if (!gTasks.available) { centered("无任务", 83, 14, kAmber); return; }
   if (!gTasks.active) { centered("暂无活动任务", 83, 14, kMuted); return; }
@@ -346,6 +357,8 @@ void drawPage() {
   else pairing();
 }
 
+#endif
+
 //  按缓冲容量分块合成，不先擦屏 / Composite regions within the buffer capacity without erase-first
 void flush(int x, int y, int width, int height) {
   const int rows = static_cast<int>(sizeof(gBuffer) / sizeof(gBuffer[0])) / width;
@@ -388,12 +401,28 @@ bool sameState() {
   return true;
 }
 
+#if OMIPET_PCB1_DAILY
+//  列表行数和单任务表情变化时，按切页流程分块重绘 / Repaint in tiles when the row count or solo expression changes
+bool taskLayoutChanged() {
+  if (gTasks.active != gRenderedTasks.active) return true;
+  for (int i = 0; i < 4; ++i) {
+    const auto& now = gTasks.cards[i];
+    const auto& old = gRenderedTasks.cards[i];
+    if (now.used != old.used || (now.used && gTasks.active == 1 && now.waiting != old.waiting)) return true;
+  }
+  return false;
+}
+#endif
+
 void refresh() {
   if (!gStarted) return;
   const Page current = page();
   const bool full = !gRenderedValid || current != gRenderedPage ||
 #if OMIPET_PCB1_WIRELESS
       gState.pairingNotice != gRendered.pairingNotice ||
+#endif
+#if OMIPET_PCB1_DAILY
+      (current == Page::Tasks && taskLayoutChanged()) ||
 #endif
       (current == Page::Tasks && (gTasks.available != gRenderedTasks.available ||
                                  (gTasks.active == 0) != (gRenderedTasks.active == 0)));
@@ -418,6 +447,52 @@ void refresh() {
     return;
   }
   else {
+#if OMIPET_PCB1_DAILY
+    const bool networkChanged = gState.network != gRendered.network || gState.provisioning != gRendered.provisioning;
+    if (networkChanged) flush(279, 4, 43, 22);
+    if (gState.externalPower != gRendered.externalPower || gState.battery != gRendered.battery ||
+        gState.batteryValid != gRendered.batteryValid) flush(322, 4, 88, 22);
+    if (current == Page::Dashboard) {
+      if (changed(gState.date, gRendered.date) || (!gState.timeValid && networkChanged)) flush(16, 8, 178, 29);
+      if (changed(gState.clock, gRendered.clock)) {
+        if (gState.timeValid != gRendered.timeValid) flush(10, 38, 201, 66);
+        else {
+          int x = (221 - textWidth(gState.clock, 74)) / 2;
+          for (unsigned i = 0; i < 5; ++i) {
+            const auto* digit = glyph(gState.clock[i], 74);
+            if (digit && gState.clock[i] != gRendered.clock[i]) flush(x + digit->left, 38, digit->width, 66);
+            if (digit) x += digit->advance;
+          }
+        }
+      }
+      if (changed(gState.temperature, gRendered.temperature)) flush(40, 106, 82, 30);
+      if (changed(gState.humidity, gRendered.humidity)) flush(145, 106, 68, 30);
+    } else if (current == Page::Tasks) {
+#if OMIPET_WEEKLY_QUOTA
+      if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining) flush(234, 4, 44, 22);
+#endif
+      const bool labelsChanged = gTasks.hasLabels != gRenderedTasks.hasLabels ||
+          std::memcmp(gTasks.labels, gRenderedTasks.labels, sizeof(gTasks.labels)) != 0;
+      int row = 0;
+      for (unsigned i = 0; i < 4; ++i) {
+        const auto& card = gTasks.cards[i];
+        const auto& old = gRenderedTasks.cards[i];
+        if (!card.used) continue;
+        const bool titleChanged = std::memcmp(card.pixels, old.pixels, sizeof(card.pixels)) != 0;
+        if (gTasks.active == 1) {
+          if (titleChanged) flush(20, 86, 162, 20);
+        } else if (gTasks.active > 1 && (titleChanged || card.waiting != old.waiting || labelsChanged)) {
+          const int y = 33 + (2 * row + 1) * 51 / std::min(4, int(gTasks.active));
+          flush(19, y - 10, 267, 21);
+        }
+        ++row;
+      }
+    } else if (current == Page::Pairing && !gState.pairingNotice) {
+      if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(44, 36, 182, 26);
+      if (changed(gState.pairingCode, gRendered.pairingCode)) flush(15, 64, 195, 42);
+      if (gState.pairingSeconds != gRendered.pairingSeconds) flush(177, 112, 53, 21);
+    }
+#else
     if (gState.network != gRendered.network || gState.provisioning != gRendered.provisioning)
       flush(headerLayout(current).networkRight - 44, 4, 45, 19);
 #if OMIPET_POWER_UI
@@ -479,6 +554,7 @@ void refresh() {
       if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(0, 54, kPairingDividerX, 40);
       if (gState.pairingSeconds != gRendered.pairingSeconds) flush(302, 111, 108, 18);
     }
+#endif
   }
   gRendered = gState;
   gRenderedTasks = gTasks;
@@ -535,7 +611,16 @@ void setDateTime(bool valid, int year, int month, int day, int hour, int minute)
   gState.timeValid = valid;
   if (valid) {
     std::snprintf(gState.clock, sizeof(gState.clock), "%02d:%02d", hour, minute);
+#if OMIPET_PCB1_DAILY
+    //  从已同步的本地年月日计算星期，无需再次读取时区 / Derive weekday from the synchronized calendar date without another timezone lookup
+    static constexpr int offsets[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    static const char* const days[] = {"日", "一", "二", "三", "四", "五", "六"};
+    const int y = year - (month < 3);
+    const int weekday = (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7;
+    std::snprintf(gState.date, sizeof(gState.date), "%04d/%02d/%02d  周%s", year, month, day, days[weekday]);
+#else
     std::snprintf(gState.date, sizeof(gState.date), "%04d/%02d/%02d", year, month, day);
+#endif
   } else {
     std::strcpy(gState.clock, "--:--");
     std::strcpy(gState.date, "----/--/--");
