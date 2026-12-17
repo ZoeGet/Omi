@@ -8,7 +8,7 @@ namespace {
 constexpr uint32_t kSampleIntervalMs = 30000U;
 //  超过此时间没有成功采样时使结果失效 / Invalidate the result after this long without a successful sample
 constexpr uint32_t kStaleIntervalMs = 120000U;
-//  每轮参与平均的目标采样数 / Target samples included in each average
+//  每轮目标采样数 / Target samples per batch
 constexpr uint8_t kSampleCount = 5;
 //  单次采样失败后的重试次数 / Retries after an individual sample fails
 constexpr uint8_t kReadAttempts = 3;
@@ -33,6 +33,9 @@ void BatteryMonitor::begin() {
   //  配置 ADC 输入并使用较高衰减范围覆盖电池分压电压 / Configure the ADC input with high attenuation for the divided battery voltage
   pinMode(kBatteryAdcPin, INPUT);
   analogSetPinAttenuation(kBatteryAdcPin, ADC_11db);
+#if OMIPET_BATTERY_FILTER
+  previousBatchV_ = 0.0F;
+#endif
   initialized_ = true;
   //  在 Wi-Fi 初始化前尽早获取一次电池读数 / Get an early battery reading before Wi-Fi initialization
   update(true);
@@ -63,6 +66,15 @@ bool BatteryMonitor::update(bool force) {
     }
     return false;
   }
+#if OMIPET_BATTERY_FILTER
+  //  仅平均连续成功的两轮，启动、失败或过期后直接采用新值 / Average consecutive good batches only, starting fresh after boot, failure or expiry
+  const float batchV = voltageV;
+  if (previousBatchV_ > 0.0F && measurement_.valid && measurement_.lastReadSucceeded &&
+      nowMs - measurement_.timestampMs <= kStaleIntervalMs) {
+    voltageV = (previousBatchV_ + batchV) * 0.5F;
+  }
+  previousBatchV_ = batchV;
+#endif
   measurement_.voltageV = voltageV;
   measurement_.percent = estimatePercent(voltageV);
   measurement_.timestampMs = nowMs;
@@ -79,6 +91,9 @@ bool BatteryMonitor::readVoltage(float& voltageV) {
   //  只用非零读数参与平均，避免 ADC 失败返回值污染结果 / Average only non-zero readings so failed ADC calls do not pollute the result
   uint32_t totalMilliVolts = 0;
   uint8_t successfulSamples = 0;
+#if OMIPET_BATTERY_FILTER
+  uint32_t lowest = UINT32_MAX, highest = 0;
+#endif
   for (uint8_t sampleIndex = 0; sampleIndex < kSampleCount; ++sampleIndex) {
     uint32_t adcMilliVolts = 0;
     for (uint8_t attempt = 0; attempt < kReadAttempts; ++attempt) {
@@ -93,6 +108,10 @@ bool BatteryMonitor::readVoltage(float& voltageV) {
       continue;
     }
     totalMilliVolts += adcMilliVolts;
+#if OMIPET_BATTERY_FILTER
+    if (adcMilliVolts < lowest) lowest = adcMilliVolts;
+    if (adcMilliVolts > highest) highest = adcMilliVolts;
+#endif
     ++successfulSamples;
     delay(2U);
   }
@@ -100,12 +119,23 @@ bool BatteryMonitor::readVoltage(float& voltageV) {
     //  有效样本不足时保留旧值，不生成新的电压 / Keep the old value when too few samples are valid
     return false;
   }
+#if OMIPET_BATTERY_FILTER
+  //  各去掉一个极值，三次有效读数时取中位数 / Trim one extreme at each end, yielding the median for three valid readings
+  totalMilliVolts -= lowest + highest;
+  successfulSamples -= 2U;
+#endif
   const float adcVoltageV = static_cast<float>(totalMilliVolts) /
                             (1000.0F * static_cast<float>(successfulSamples));
   //  按硬件分压比例还原 VBAT / Reconstruct VBAT using the hardware divider ratio
   voltageV = adcVoltageV / kBatteryDividerRatio;
   //  拒绝明显越界值，避免断线或错误引脚显示成有效电量 / Reject implausible values from a disconnected or incorrect pin
-  return std::isfinite(voltageV) && voltageV >= 2.5F && voltageV <= 5.0F;
+  if (!std::isfinite(voltageV) || voltageV < 2.5F || voltageV > 5.0F) return false;
+#if OMIPET_BATTERY_MANAGEMENT
+  measurement_.adcMv = static_cast<uint16_t>(adcVoltageV * 1000.0F + 0.5F);
+  measurement_.batchMv = static_cast<uint16_t>(voltageV * 1000.0F + 0.5F);
+  measurement_.sampleCount = successfulSamples + 2U;
+#endif
+  return true;
 }
 
 uint8_t BatteryMonitor::estimatePercent(float voltageV) {

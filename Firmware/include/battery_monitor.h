@@ -21,6 +21,12 @@ struct BatteryMeasurement {
   bool valid = false;
   //  最近一次采样尝试是否成功 / Whether the most recent sampling attempt succeeded
   bool lastReadSucceeded = false;
+#if OMIPET_BATTERY_MANAGEMENT
+  //  最近成功一轮的去极值结果，独立于跨轮平滑 / Last successful trimmed batch, independent of inter-batch smoothing
+  uint16_t adcMv = 0;
+  uint16_t batchMv = 0;
+  uint8_t sampleCount = 0;
+#endif
 };
 
 //  电池 ADC 采样和电量估算服务 / Battery ADC sampling and charge-estimation service
@@ -32,14 +38,27 @@ class BatteryMonitor {
   bool update(bool force = false);
   //  获取最近一次采样结果 / Get the most recent measurement
   const BatteryMeasurement& measurement() const;
+#if OMIPET_BATTERY_MANAGEMENT
+  //  电源切换后丢弃上一轮滤波历史 / Discard filter history when the power source changes
+  void resetFilter() {
+    previousBatchV_ = 0.0F;
+    measurement_.batchMv = 0;
+    measurement_.adcMv = 0;
+    measurement_.sampleCount = 0;
+  }
+#endif
 
  private:
-  //  读取并平均多次 ADC 电压 / Read and average multiple ADC voltage samples
+  //  读取一轮 ADC 电压 / Read one batch of ADC samples
   bool readVoltage(float& voltageV);
   //  将电压转换为单节锂电的估算百分比 / Convert voltage to an estimated single-cell Li-ion percentage
   static uint8_t estimatePercent(float voltageV);
   //  保存采样状态 / Stored sampling state
   BatteryMeasurement measurement_;
+#if OMIPET_BATTERY_FILTER
+  //  保存上一轮独立结果，避免重复平滑历史数据 / Keep the previous batch alone to avoid recursive smoothing
+  float previousBatchV_ = 0.0F;
+#endif
   //  上一次采样尝试时间 / Time of the last sampling attempt
   uint32_t lastAttemptMs_ = 0;
   //  是否已经完成初始化 / Whether initialization has completed
