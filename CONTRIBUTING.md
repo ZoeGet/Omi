@@ -11,7 +11,17 @@
 - 保持驱动、音频缓冲、识别器与业务状态机的职责边界。实验先使用隔离配置并保留回退点，不用编译通过替代硬件验证。
 - 删除文件或配置前检查引用、构建入口与历史；删除后运行相关构建。上游子模块修改或引用更新须单独说明来源和用途。
 
-测试入口：固件 `pio run -d Firmware -e esp32-s3-devkitc-1`；桌面测试与打包见 [Desktop/README.md](Tools/Desktop/README.md#源码结构与构建)，协议测试见 [DeviceBridge/README.md](Tools/DeviceBridge/README.md#构建与验证)。纯文档修改可检查链接与 `git diff --check`。
+## 构建与验证范围
+
+在仓库根目录选择与改动对应的验证。固件命令只编译，实机操作单独安排。
+
+| 变更 | 验证入口 |
+| --- | --- |
+| PCB_1 正式版 `omi` | `pio run -d Firmware`，确认无线、回读、周额度和装壳补偿均启用 |
+| PCB_1 诊断版 `omi-debug` | `pio run -d Firmware -e omi-debug`，检查额外串口诊断与正式版共用的功能和保护 |
+| Windows、协议与监控 | [桌面构建](Tools/Desktop/README.md#源码结构与构建)、[协议测试](Tools/DeviceBridge/README.md#构建与验证)、`python -m unittest discover -s Tools/CodexMonitor/tests` |
+| 发布规则 | `python -m unittest discover -s Tools/Repository`、`python Tools/Repository/check_publish.py --worktree` |
+| 文档 | 检查相对链接、页内锚点、版本号、示例与 `git diff --check` |
 
 ## 可以提交
 
@@ -21,6 +31,16 @@
 - `pairing_credentials.py` 与对应测试是处理凭证的源码，可以提交；它们生成的真实密钥、配对记录和 TLS 身份不可提交。
 - 引入第三方组件时提交依赖版本、来源与许可声明；随安装包分发的字体许可文本可以提交，安装环境和下载缓存只留本地。
 
+### 修改时应一起审查的文件
+
+| 功能 | 配套文件 |
+| --- | --- |
+| 固件环境 | `platformio.ini`、两级 CMake、`sdkconfig.defaults` 和引用的 `usb_console.defaults`、`pcb1_wireless.defaults`。保留生产代码需要的头文件与原生测试替身 |
+| 屏幕文字 | 生成脚本、`omi_ui_font.h`、字体来源与许可。完整字体缓存留在本地 |
+| 协议扩展 | 固件能力声明、主机编解码、模拟器、界面降级逻辑、协议文档及跨版本测试 |
+| 桌面版本 | npm 清单和锁文件、Cargo 清单和锁文件、Tauri 配置、打包脚本、同版本候选说明和快速开始 |
+| 监控 | 状态判断、周额度解析及合成测试。用虚构会话和额度，不附真实账号、标题索引或调用记录 |
+
 ## 只留本地
 
 - 登录配置、API/OAuth 凭据、密码、配对码、日常密钥、TLS 私钥和设备凭证记录。
@@ -29,14 +49,15 @@
 - `tmp/`、`.pio/`、`build/`、`dist/`、缓存、虚拟环境、固件镜像、exe/zip 安装包和本机 SDK 配置。
 - 上位机目录内的 `*.exe`、`*.zip`、`*.spec` 另有明确忽略规则，防止把输出目录外的副本加入 Git；维护的打包入口 `build_windows.ps1` 可以提交。性能原始报告与打包收据统一放在已忽略的 `tmp/`。
 - 原生配对 `*.dll`、真实配对 `*.sqlite3` 及其 journal/wal/shm 旁文件、机器路径编译数据库 `compile_commands.json` 只留本地；忽略规则与发布检查共同阻止误提交。原生构建源码、固定依赖版本和许可证声明应提交。
-- 本地开发交接文件、厂家示例及已忽略资料；不要强行加入仓库。
+- 浏览器自动化快照、剪贴板截图、软著申请材料、开发交接文件、厂家示例及本机工具链。不要强行加入仓库。
+- Codex 的会话索引、Hook 收据、监控安装记录、运行时和配置备份。公开演示应使用虚构标题，遮盖设备地址、配对码、额度、个人路径及账号信息。
 - 上游子模块内部改动默认不提交；子模块引用更新须独立说明来源和用途。
 
 ## 每批执行
 
-1. 先看 `git status`、完整差异、未跟踪文件和忽略规则，检查依赖与文件用途；不用 `git add .` 或 `git add -A` 混装所有改动。
+1. 运行 `git status --short --untracked-files=all` 和 `python Tools/Repository/check_publish.py --worktree`。该检查读取相对 HEAD 有变化的工作树文件与未忽略的新文件，删除项由人工核对。用 `git diff --name-status <上次发布标签>..HEAD` 单独识别已经提交的更新。核对完整差异、未跟踪文件和忽略规则，检查依赖与文件用途。不用 `git add .` 或 `git add -A` 混装所有改动。
 2. 按功能列出明确文件路径并暂存；同一文件跨功能时审阅分块，保证该批依赖已存在。原始日志、凭据和二进制不得靠改扩展名绕过规则。
-3. 运行 `python Tools/Repository/check_publish.py`，再检查 `git diff --cached --check`、`git diff --cached --stat` 和完整暂存内容。检查器只覆盖常见路径与密钥模式，不能代替人工审阅。
+3. 运行 `python Tools/Repository/check_publish.py` 检查暂存区实际内容，再检查 `git diff --cached --check`、`git diff --cached --stat` 和完整暂存内容。检查器只覆盖常见路径与密钥模式，不能代替人工审阅。
 4. 执行与该批相关的测试/构建；实机结果记录边界，不能用工作树中尚未提交的依赖掩盖缺文件。
 5. 使用 Conventional Commits：`type(scope): description`。类型用 `feat`、`fix`、`perf`、`test`、`docs`、`refactor`、`build` 或 `chore`，scope 标明模块，描述使用简洁动词。例如 `fix(desktop): prevent light-summary text clipping`。
 6. 每批改动保留清晰的提交范围，PR 中列出验证结果。维护者推送发布分支后核对远端提交号；不强推或改写已发布历史。
@@ -44,7 +65,8 @@
 
 ## 维护者发布检查
 
-- 从已提交且工作树干净的源码构建，运行对应测试；独立检查子模块状态。
+- 从已提交且工作树干净的源码构建，运行对应测试，独立检查子模块状态。源码提交、远端推送和创建 Release 分开操作。未发布的候选版要标明获取方式，不把旧版下载链接标作新版。
+- 每次更新同步核对项目首页、固件和工具各层 README、包内快速开始和本版说明。保留已发布版本说明和附件原貌。公开硬件资料与当前板型有差异时明确标注。
 - 新发布使用新版本号和对应提交的标签，保持应用版本、包名、Release 标题与源码一致，不移动既有标签来替换旧发布。
 - 检查便携包包含项目 LICENSE、第三方许可与源码版本记录；记录源码链接和 ZIP SHA256，分别说明模拟、构建与实机验证边界。
 - 图标和硬件照片中的第三方形象许可与软件依赖许可分开核对；来源说明不能替代授权文件。

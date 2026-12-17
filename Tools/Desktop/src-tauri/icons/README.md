@@ -1,9 +1,9 @@
-# Omi application icon
+# Omi 应用图标 / Application icon
 
-The application avatar depicts Misaka Mikoto. The image reference is the official anime portrait at https://toaru-project.com/index_3/chara/mikoto.html (image: https://toaru-project.com/index_3/core_sys/images/main/chara/chara_img12f.png).
+侧栏和浏览器标签页使用 `256x256.png`，Windows 可执行文件和标题栏使用多分辨率 `icon.ico`。便携包中的 `APP_ICON_SOURCE.md` 收录本说明。
 
-The built-in imagegen tool prepared a square head-and-shoulders avatar from that reference. Character and reference-art rights remain with their original rightsholders; this asset is not represented as MIT-licensed artwork. No third-party fan artwork was used. The repository does not include a redistribution permission document for the character or reference artwork. The software license and this source attribution do not grant rights to that character; check the applicable permissions before reusing or distributing this asset.
+图标以御坂美琴为原型，参考[动画官方网站的角色介绍](https://toaru-project.com/index_3/chara/mikoto.html)及[角色原图](https://toaru-project.com/index_3/core_sys/images/main/chara/chara_img12f.png)，由图像生成工具制作。
 
-Prompt: Preserve Misaka Mikoto's character identity, brown bob, flower hairclip, brown eyes, expression and Tokiwadai uniform from the official reference. Close, centered head-and-shoulders framing for a Windows app icon; pale sky-blue background; clear at 32px; no text, logo, extra character, device or lightning. Final refinement: fill the entire square background opaquely with pale sky blue, remove every transparent gap and preserve the character. No transparent corners, vignette or irregular cutouts.
+角色及参考图的权利归原权利人所有。项目软件许可及本说明均不授予角色或图像使用权。复用或分发图标前，请单独核对授权。
 
-Tauri's official `icon` command converted the result to `256x256.png` and a multi-resolution `icon.ico`. The PNG is shared by the sidebar and browser favicon; the ICO supplies the Windows executable/titlebar icon.
+The icon depicts Misaka Mikoto and was generated using the official anime portrait linked above as a reference. Rights to the character and reference artwork belong to their respective owners. The software license and this attribution grant no rights to the artwork. Check permissions before reuse or distribution.

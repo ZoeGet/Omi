@@ -1,24 +1,20 @@
 # Windows 上位机工具
 
-开发源码按职责分层，发布时交付一个完整 Windows 压缩包。
+[Windows 控制中心](Desktop/QUICK_START.md)通过 USB 或局域网连接 Omi，提供灯光控制、无线配对、Codex 任务监控和周额度显示。
 
 | 目录 | 职责 | 依赖方向 |
 |---|---|---|
-| `Desktop/` | Tauri/React 界面、Python 后台、首次监控配置、Windows 打包 | 调用 DeviceBridge 和 CodexMonitor |
-| `CodexMonitor/` | Hook 生命周期采集、进程关联、状态读取和诊断 | 不依赖界面或设备传输 |
-| `DeviceBridge/` | 协议、USB/WSS、配对和设备会话 | 读取 CodexMonitor 状态 |
-| `Repository/` | 源码发布检查 | 开发时运行 |
+| [Desktop](Desktop/README.md) | 界面、Python 后台、周额度查询、灯光回读、监控配置和打包 | 调用 DeviceBridge 和 CodexMonitor |
+| [CodexMonitor](CodexMonitor/README.md) | Hook 采集、宿主关联、任务状态与前台待选问题判断 | 不依赖界面或设备传输 |
+| [DeviceBridge](DeviceBridge/README.md) | USB/WSS、配对、能力协商、任务卡和设备会话 | 读取 CodexMonitor 状态 |
+| [Repository](../CONTRIBUTING.md#每批执行) | 源码发布检查 | 开发时运行 |
 
-各模块的 `tests/` 是开发验证源码，不要求用户运行。缓存、测试报告、构建目录、安装收据和本机凭证都不随源码发布。
+## 桌面应用
 
-开发构建入口是 `Desktop/build_windows.ps1`；输出 `Desktop/release/Omi-Windows-1.0.0.zip`。首页统一选择 USB 串口或已配对 Wi-Fi 设备；配对管理处理首次配对、换网寻址与语音重配。用户完整解压后运行 `Omi.exe`，旁边的 `omi-device/` 是内部后台及内置 Python 环境，不是第二套界面。
+完整解压便携包后运行 `Omi.exe`。同目录的 `omi-device/` 提供后台及内置 Python 环境。开发者可按[构建说明](Desktop/README.md#源码结构与构建)运行 `Desktop/build_windows.ps1`，生成 `Desktop/release/<版本>/Omi-Windows-<版本>.zip`。
 
-后台同一个可执行文件兼任短时 Hook 入口（`--collect-hook`），复用现有采集和关联逻辑。首次配置将运行环境复制到用户数据目录的独立版本目录，再备份并合并用户级 Hook。安装和修复不自动授予 Hook 信任，也不自动启动设备监控；移除接入只处理有安装记录且未修改的自有组件。
+## 监控与本机数据
 
-使用步骤见 [QUICK_START.md](Desktop/QUICK_START.md)，构建及验证见 [Desktop/README.md](Desktop/README.md)。源代码分层不需要与最终用户看到的发布包目录一一对应。
+后台通过 `--collect-hook` 接收 Codex 事件。安装时备份并合并用户级 Hook，使用前请在 Codex 中审查并信任 Omi Hook。开启监控后，设备最多显示四张任务卡，详见[会话容量](CodexMonitor/README.md#会话容量)。
 
-监控累计聊天/磁盘历史未设置固定数量上限，当前设备视图仍最多 16 个会话；两者已分开处理，历史累计到第 17 个不再导致当前来源失效。历史不自动裁剪，真实当前视图超限仍报异常；细节见 [容量说明](../README.md#监控会话数量限制)。
-
-仓库忽略的 `tmp/` 不全是可丢弃缓存：本机还存放完整 Flash 备份、回退镜像、隔离固件配置和构建环境。清理前先转存所需备份/配置；原始诊断可按需保留，删除后不能从 Git 恢复。正常安装的采集组件与配对凭据位于用户数据目录，不在源码 `tmp/` 中。
-
-为兼容已有安装，用户数据目录及部分内部名称沿用 `OmiPet`；请勿因软件改名而手动迁移或删除这些目录。软件许可、构建基线和第三方素材范围见[仓库首页](../README.md#许可与素材--license-and-assets)。
+本机数据目录使用 `OmiPet`。请妥善保管配对凭据、监控记录与备份。软件和素材的许可范围见[仓库首页](../README.md#许可与素材--license-and-assets)。
