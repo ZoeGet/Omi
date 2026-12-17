@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from controller import ControlSession, SimulatedClient, demo_reader
@@ -43,6 +43,69 @@ class WeeklyTests(unittest.TestCase):
             self.assertTrue(cache.busy)
             self.assertIsNone(cache.current())
             release.set()
+
+    @patch("weekly_quota.threading.Thread.start")
+    def test_refresh_keeps_sending_last_percentage_until_replaced(self, start):
+        client = SimulatedClient()
+        control = ControlSession(client, demo_reader)
+        control.connect()
+        control.monitor()
+        client.host.weekly_quota = True
+        values = iter([dict(remaining=i, resetsAt=None) for i in (67, 0, 66)])
+        cache = control.quota = WeeklyQuota(lambda: next(values))
+        cache._refresh()
+        for previous, current in ((67, 0), (0, 66)):
+            cache.refresh_at = 0
+            start.reset_mock()
+            for _ in range(3):
+                control.tick()
+                self.assertEqual(client.device.snapshot["weeklyRemaining"], previous)
+                self.assertEqual(control.snapshot()["weeklyQuota"]["remaining"], previous)
+            start.assert_called_once()
+            cache._refresh()
+            control.tick()
+            self.assertEqual(client.device.snapshot["weeklyRemaining"], current)
+        control.local()
+        self.assertIsNone(control.quota)
+
+    @patch("weekly_quota.threading.Thread.start")
+    def test_timeout_does_not_extend_last_success_or_mask_zero(self, start):
+        zero = dict(remaining=0, resetsAt=None)
+        cache = WeeklyQuota(Mock(side_effect=[zero, TimeoutError(), ConnectionError()]))
+        with patch("weekly_quota.time.monotonic", return_value=100) as now:
+            cache._refresh()
+            now.return_value = 400
+            self.assertEqual(cache.current(), zero)
+            now.return_value = 420
+            cache._refresh()
+            now.return_value = 699
+            self.assertEqual(cache.current(), zero)
+            start.assert_called_once()
+            now.return_value = 700
+            self.assertIsNone(cache.current())
+            self.assertEqual(start.call_count, 2)
+            cache._refresh()
+            self.assertIsNone(cache.current())
+            self.assertEqual(start.call_count, 2)
+
+    @patch("weekly_quota.threading.Thread.start")
+    def test_reset_during_refresh_and_invalid_source_drop_old_value(self, start):
+        old = dict(remaining=33, resetsAt=1100)
+        cache = WeeklyQuota(Mock(side_effect=[old, TimeoutError(), old, None]))
+        with patch("weekly_quota.time.time", return_value=1000) as clock:
+            cache._refresh()
+            cache.refresh_at = 0
+            self.assertEqual(cache.current(), old)
+            clock.return_value = 1100
+            self.assertIsNone(cache.current())
+            cache._refresh()
+            self.assertIsNone(cache.current())
+            start.assert_called_once()
+            clock.return_value = 1000
+            cache._refresh()
+            self.assertEqual(cache.current(), old)
+            cache._refresh()
+            self.assertIsNone(cache.current())
 
     @patch("controller.WeeklyQuota")
     def test_only_negotiated_monitor_snapshots_carry_percentage(self, factory):

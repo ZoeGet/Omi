@@ -7,6 +7,7 @@ import time
 
 
 REFRESH_SECONDS = 5 * 60
+MAX_CACHE_SECONDS = 2 * REFRESH_SECONDS
 WEEK_MINUTES = 7 * 24 * 60
 
 
@@ -45,7 +46,10 @@ def monitored_image():
 
 
 def query_weekly():
-    image = monitored_image()
+    try:
+        image = monitored_image()
+    except (OSError, subprocess.SubprocessError):
+        return None
     if not image:
         return None
     #  使用独立标准输入输出通道，不打开网络监听或读取登录文件 / Use private stdio without opening a listener or reading credential files
@@ -60,8 +64,14 @@ def query_weekly():
             for line in process.stdout:
                 message = json.loads(line)
                 if message.get("id") == request_id and "method" not in message:
+                    error = message.get("error")
+                    if isinstance(error, dict) and error.get("code") == -32603:
+                        detail = str(error.get("message", "")).lower()
+                        if any(reason in detail for reason in ("timeout", "timed out", "connection reset",
+                                                               "temporarily unavailable")):
+                            raise ConnectionError("quota service unavailable")
                     return message.get("result")
-            return None
+            raise ConnectionError("quota channel closed")
 
         timeout = threading.Timer(20, process.kill)
         timeout.start()
@@ -88,25 +98,38 @@ class WeeklyQuota:
         self.lock = threading.Lock()
         self.value = None
         self.refresh_at = 0
+        self.expires_at = None
         self.busy = False
 
     def _refresh(self):
+        transient = False
         try:
             value = self.query()
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError):
+            transient = True
+            value = None
+        except (ValueError, TypeError, KeyError, AttributeError):
             value = None
         with self.lock:
-            self.value = value
-            self.refresh_at = time.monotonic() + REFRESH_SECONDS
+            now = time.monotonic()
+            self.refresh_at = now + REFRESH_SECONDS
+            if transient and self.value is not None and self.expires_at is not None:
+                self.refresh_at = min(self.refresh_at, self.expires_at)
+            else:
+                self.value = value
+                self.expires_at = now + MAX_CACHE_SECONDS if value is not None else None
             self.busy = False
 
     def current(self):
         #  心跳线程只读缓存，不等待 Codex 或网络 / The heartbeat loop never waits for Codex or the network
         with self.lock:
+            now = time.monotonic()
             reset = self.value and self.value.get("resetsAt")
-            if (reset and time.time() >= reset) or time.monotonic() >= self.refresh_at:
+            if (reset is not None and time.time() >= reset) or (self.expires_at is not None and now >= self.expires_at):
                 self.value = None
-                if not self.busy:
-                    self.busy = True
-                    threading.Thread(target=self._refresh, daemon=True, name="Omi weekly quota").start()
+                self.expires_at = None
+                self.refresh_at = now
+            if not self.busy and now >= self.refresh_at:
+                self.busy = True
+                threading.Thread(target=self._refresh, daemon=True, name="Omi weekly quota").start()
             return self.value
