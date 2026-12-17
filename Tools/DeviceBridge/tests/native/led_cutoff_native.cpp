@@ -36,7 +36,7 @@ int rmt_write_items(int, const rmt_item32_t* frame, int count, bool) {
     }
     peak = std::max(peak, byte);
   }
-  assert(peak <= 16);
+  assert(peak <= 32);
   return failWrite ? -1 : ESP_OK;
 }
 
@@ -81,9 +81,11 @@ static void checkEffect(EffectController& effect, EffectMode mode, int red, int 
 #endif
 
 int main() {
-  strip.begin(255);
+  strip.begin(16);
+  assert(strip.brightness() == 16 && peak == 0);
+  strip.setBrightness(255);
   effects.begin();
-  assert(peak == 0 && strip.brightness() == 16);
+  assert(peak == 0 && strip.brightness() == 32);
   int32_t remaining = 0;
   assert(readLightTimer(remaining) && remaining == -1);
 #if OMIPET_LED_TEST_TIMER
@@ -98,9 +100,9 @@ int main() {
   assert(!std::strcmp(dark.reason, "black") && dark.effect == EffectMode::Off);
   assert(readLightTimer(remaining) && remaining == -1 && peak == 0);
   checkEffect(effects, EffectMode::Breathe, 255, 4);
-  checkEffect(effects, EffectMode::Breathe, 96, 16);
-  checkEffect(effects, EffectMode::Breathe, 255, 16);
-  checkEffect(effects, EffectMode::Rainbow, 255, 16);
+  checkEffect(effects, EffectMode::Breathe, 96, 32);
+  checkEffect(effects, EffectMode::Breathe, 255, 32);
+  checkEffect(effects, EffectMode::Rainbow, 255, 32);
   checkEffect(effects, EffectMode::Sweep, 255, 4);
   checkEffect(effects, EffectMode::CenterExpand, 255, 4);
   std::puts("PASS led_animation_black_frames_and_timeout_latch");
@@ -121,20 +123,20 @@ int main() {
   effects.readEffect(zero);
   assert(!std::strcmp(zero.reason, "zero-brightness"));
   assert(readLightTimer(remaining) && remaining == 300);
-  strip.setBrightness(16);
+  strip.setBrightness(32);
   EffectController monitor(strip);
   monitor.begin();
   monitor.setRainbow();
   nowMs += 299999;
   tickWorker();
-  assert(peak == 16);
+  assert(peak == 32);
   LightOutput rainbow;
   monitor.readEffect(rainbow);
-  assert(rainbow.effect == EffectMode::Rainbow && rainbow.brightness == 16);
+  assert(rainbow.effect == EffectMode::Rainbow && rainbow.brightness == 32);
   assert(!rainbow.red && !rainbow.green && !rainbow.blue);
   assert(readLightTimer(remaining) && remaining == 1);
   ++nowMs;
-  assert(!readLightTimer(remaining) && peak == 16);
+  assert(!readLightTimer(remaining) && peak == 32);
   tickWorker();
   assert(readLightTimer(remaining) && remaining == 0 && peak == 0);
   std::puts("PASS led_readback_does_not_change_output_or_deadline");
@@ -146,21 +148,21 @@ int main() {
 
   strip.clear();
   effects.setSolid(255, 0, 0);
-  assert(peak == 16);
+  assert(peak == 32);
   nowMs += 599999;
   effects.setOff();
   assert(peak == 0);
   effects.setRainbow();
   ++nowMs;
   tickWorker();
-  assert(peak == 16);
+  assert(peak == 32);
   nowMs += 599999;
   tickWorker();
   assert(peak == 0);
   std::puts("PASS led_explicit_off_and_disconnect_rearm");
 
   failStart = true;
-  strip.begin(16);
+  strip.begin(32);
   effects.setSolid(255, 0, 0);
   assert(peak == 0 && Serial.output.find("timer=failed") != std::string::npos);
   assert(!readLightTimer(remaining));
@@ -170,7 +172,7 @@ int main() {
   effects.setSolid(255, 0, 0);
   nowMs += 600000;
   effects.refresh();
-  assert(peak == 16 && readLightTimer(remaining) && remaining == -1);
+  assert(peak == 32 && readLightTimer(remaining) && remaining == -1);
   effects.setRainbow();
   for (unsigned i = 0; i < 51000; ++i) {
     nowMs += 12;
@@ -187,12 +189,12 @@ int main() {
   monitor.update();
   LightOutput output;
   monitor.readEffect(output);
-  assert(output.effect == EffectMode::CenterExpand && output.brightness == 16);
+  assert(output.effect == EffectMode::CenterExpand && output.brightness == 32);
   assert(readLightTimer(remaining) && remaining == -1);
   monitor.setOff();
   assert(peak == 0);
   effects.setSolid(255, 0, 0);
-  assert(peak == 16);
+  assert(peak == 32);
   strip.clear();
   assert(peak == 0 && readLightTimer(remaining) && remaining == -1);
   std::puts("PASS led_monitor_continues_with_manual_and_disconnect_off");

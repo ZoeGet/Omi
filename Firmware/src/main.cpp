@@ -999,7 +999,7 @@ void setup() {
 #endif
   Serial.begin(115200);
 #if OMIPET_PCB1
-  OmiPetLed::strip.begin(OmiPetLed::kPcb1BrightnessLimit);
+  OmiPetLed::strip.begin(16);
 #endif
   delay(1500);
   Serial.println("[BOOT] setup entered");

@@ -8,7 +8,7 @@ namespace OmiPetLed {
 //  WS2812B 硬件映射常量 / WS2812B hardware mapping constants
 constexpr uint8_t kDataPin = 47;  //  WS2812B 数据引脚 / WS2812B data pin
 #if OMIPET_RAINBOW_TEST
-constexpr uint8_t kPcb1BrightnessLimit = 16;  //  日常版和彩虹测试版共用上限 / Shared ceiling for daily and rainbow builds
+constexpr uint8_t kPcb1BrightnessLimit = 32;  //  正式版与诊断版共用上限 / Shared ceiling for production and diagnostics
 #else
 constexpr uint8_t kPcb1BrightnessLimit = 8;  //  新板低亮验收上限 / Brightness ceiling during PCB_1 low-output validation
 #endif
