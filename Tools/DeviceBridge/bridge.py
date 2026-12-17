@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from protocol import Limits, ProtocolError, SnapshotMapper
+from protocol import Limits, ProtocolError, SnapshotMapper, encode, envelope
 from usb_client import UsbClient
 from task_cards import TaskCards
 
@@ -239,7 +239,8 @@ class Bridge:
         self.unknown_reasons = dict(reasons)
         self.active_sessions = []
         if getattr(self.client.host, 'task_cards', False):
-            body['taskCards'] = self.task_cards.build(body, self.mapper.aliases)
+            rows = 2 if getattr(self.client.host, 'solo_title', False) else 0
+            body['taskCards'] = self.task_cards.build(body, self.mapper.aliases, solo_rows=rows)
             #  会话标题仅留在本机界面，协议和诊断日志沿用匿名标识 / Keep titles local to the UI and preserve anonymous protocol and diagnostic identifiers
             by_alias = {self.mapper.aliases.get(item["sessionId"]): item for item in view["sessions"]}
             for item in body["sessions"]:
@@ -268,6 +269,15 @@ class Bridge:
             body = self._body()
             if challenge_seq is not None and body["overallStatus"] != "unknown":
                 body["challengeSeq"] = challenge_seq
+            host = self.client.host
+            if body.get('taskCards', {}).get('soloRows') == 2:
+                #  保留全部会话与额度，超出协商帧长时只缩短标题 / Keep every session and the quota, shortening only the title if needed
+                try:
+                    encode(envelope(host.boot, host.channel, host.session, host.next_seq, 'snapshot', body), host.limits)
+                except ProtocolError as error:
+                    if str(error) != 'message-too-large':
+                        raise
+                    body['taskCards'] = self.task_cards.build(body, self.mapper.aliases, solo_rows=1)
             reply = self.client.request("snapshot", body)
             if not reply["ok"]:
                 raise ProtocolError("snapshot-rejected")

@@ -105,6 +105,34 @@ class TaskCardTests(unittest.TestCase):
         with self.assertRaises(ProtocolError): HostSession(welcome,Limits(4096,16))
 
     @unittest.skipUnless(os.name=='nt','Windows system font renderer')
+    def test_solo_title_rows_and_legacy_list_switch(self):
+        aliases = {'chat1': 's1'}
+        value = body(1)
+        value['taskCards'] = self.cards.build(value, aliases, solo_rows=2)
+        validate_snapshot(value, Limits(4096, 16))
+        self.assertEqual(value['taskCards']['soloRows'], 1)
+        self.assertNotIn('labels', value['taskCards'])
+        self.assertNotIn('修复灯光预览', json.dumps(value, ensure_ascii=False))
+        text = '调整无线配对页面布局并优化设备连接提示'
+        self.index.write_text(json.dumps(dict(id='chat1', thread_name=text)), encoding='utf-8')
+        screen = value['taskCards'] = self.cards.build(value, aliases, solo_rows=2)
+        validate_snapshot(value, Limits(4096, 16))
+        self.assertEqual(screen['soloRows'], 2)
+        self.assertEqual(render_title(text, solo_rows=2),
+                         render_title(text[:10], solo_rows=1) + render_title(text[10:], solo_rows=1))
+        self.assertNotEqual(render_title(text, solo_rows=1), render_title(text[:10], solo_rows=1))
+        for invalid in (True, 0, 1, 3):
+            with self.assertRaises(ProtocolError):
+                validate_snapshot(dict(value, taskCards=dict(screen, soloRows=invalid)), Limits(4096, 16))
+        for count, rows in ((2, 2), (1, 0), (0, 2)):
+            other = body(count)
+            if not count:
+                other['overallStatus'] = 'unknown'
+            other['taskCards'] = self.cards.build(other, aliases, solo_rows=rows)
+            self.assertNotIn('soloRows', other['taskCards'])
+            validate_snapshot(other, Limits(4096, 16))
+
+    @unittest.skipUnless(os.name=='nt','Windows system font renderer')
     def test_real_cjk_raster_has_ink_and_is_cached(self):
         pixels=render_title('任务气泡中文测试')
         self.assertEqual(len(pixels),320)

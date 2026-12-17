@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -24,6 +25,34 @@ def view(status="working", identity="PRIVATE_SESSION_ID"):
 
 
 class BridgeTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows system font renderer')
+    def test_solo_title_fits_frame_without_losing_quota_or_sessions(self):
+        from task_cards import TaskCards
+        with tempfile.TemporaryDirectory() as directory:
+            index = Path(directory) / 'session_index.jsonl'
+            text = '调整无线配对页面布局并优化设备连接提示'
+            index.write_text(json.dumps(dict(id='PRIVATE_SESSION_ID', thread_name=text)), encoding='utf-8')
+            for count, expected in ((1, 2), (16, 1)):
+                source = dict(view(), bindingState='event-correlated', evaluatedAtMonotonicNs=str(time.monotonic_ns()))
+                source['sessions'].extend(view('idle', str(i))['sessions'][0] for i in range(1, count))
+                stream, bridge = self.setup_bridge(lambda: source)
+                stream.device = DeviceSimulator(Limits(4096, 16), lease_ms=1000, freshness_challenge=True, task_cards=True)
+                original = stream.device.open
+                def welcome(now):
+                    message = original(now)
+                    message['body'].update(soloTitle=True, weeklyQuota=True)
+                    return message
+                stream.device.open = welcome
+                bridge.allow_fresh_display, bridge.delivery_reserve_seconds = True, 8
+                bridge.weekly_remaining = 72
+                bridge.task_cards = TaskCards(index)
+                self.assertTrue(bridge.step())
+                snapshot = stream.device.snapshot
+                self.assertEqual(len(snapshot['sessions']), count)
+                self.assertEqual(snapshot['weeklyRemaining'], 72)
+                self.assertEqual(snapshot['taskCards']['soloRows'], expected)
+                self.assertNotIn(text.encode(), b''.join(stream.writes))
+
     def test_task_titles_are_rasters_only_and_require_device_capability(self):
         from task_cards import TaskCards
         with tempfile.TemporaryDirectory() as directory:

@@ -230,6 +230,9 @@ class HostSession:
         if 'taskCards' in body and type(body['taskCards']) is not bool:
             raise ProtocolError('invalid-capabilities')
         self.task_cards = body.get('taskCards', False)
+        self.solo_title = body.get('soloTitle', False)
+        if type(self.solo_title) is not bool or (self.solo_title and not self.task_cards):
+            raise ProtocolError('invalid-capabilities')
         self.weekly_quota = body.get("weeklyQuota", False)
         if type(self.weekly_quota) is not bool:
             raise ProtocolError("invalid-capabilities")

@@ -7,10 +7,49 @@ import os
 from pathlib import Path
 
 WIDTH, HEIGHT = 160, 16
+SOLO_WIDTH, SOLO_HEIGHT, SCALE = 200, 20, 4
+
+
+def _wrap_title(text, measure, max_rows):
+    lines = []
+    while text and len(lines) < max_rows:
+        end = 0
+        while end < len(text) and measure(text[:end + 1]) <= SOLO_WIDTH * SCALE:
+            end += 1
+        if not end:
+            raise ValueError('Title glyph too wide')
+        if end < len(text) and len(lines) + 1 == max_rows:
+            while end and measure(text[:end].rstrip() + '…') > SOLO_WIDTH * SCALE:
+                end -= 1
+            lines.append(text[:end].rstrip() + '…')
+            break
+        if end < len(text) and text[end].isascii() and text[end].isalnum():
+            split = text.rfind(' ', 0, end)
+            if split > 0 and measure(text[split+1:].split()[0]) <= SOLO_WIDTH * SCALE:
+                end = split
+        lines.append(text[:end].rstrip())
+        text = text[end:].lstrip()
+    return lines
+
+
+def _downsample(pixels, width, height):
+    #  超采样后保留四级覆盖率，每字节从高位开始存四个像素 / Supersample into four coverage levels, four pixels per byte, MSB first
+    packed = bytearray(SOLO_WIDTH * SOLO_HEIGHT // 4)
+    channel = pixels[1::4]
+    for y in range(0, height, SCALE):
+        rows = [channel[i:i + width] for i in range(y * width, (y + SCALE) * width, width)]
+        for x in range(0, width, SCALE):
+            a = sum(sum(row[x:x + SCALE]) for row in rows) / (255 * SCALE * SCALE)
+            level = round(3 * a * (1 + 0.65 * (1 - a)))
+            i = y // SCALE * SOLO_WIDTH + x // SCALE
+            packed[i // 4] |= level << (6 - 2 * (i % 4))
+    if not any(packed):
+        raise ValueError('Empty title')
+    return bytes(packed)
 
 
 @lru_cache(maxsize=64)
-def render_title(text, width=WIDTH):
+def render_title(text, width=WIDTH, *, solo_rows=0):
     #  仅栅格化标题，使用系统字库且不读取或传输正文 / Rasterize titles with system fonts without reading or transmitting conversation bodies
     if os.name != 'nt':
         raise OSError('Windows title renderer required')
@@ -32,25 +71,40 @@ def render_title(text, width=WIDTH):
                     ('planes', wintypes.WORD), ('bits', wintypes.WORD), ('compression', wintypes.DWORD),
                     ('image', wintypes.DWORD), ('x', wintypes.LONG), ('y', wintypes.LONG),
                     ('used', wintypes.DWORD), ('important', wintypes.DWORD)]
-    info = Header(40, width, -HEIGHT, 1, 32, 0, width * HEIGHT * 4, 0, 0, 0, 0)
+    height = HEIGHT
+    if solo_rows:
+        width, height = SOLO_WIDTH * SCALE, SOLO_HEIGHT * SCALE
+        gdi.GetTextExtentPoint32W.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.SIZE)]
+    info = Header(40, width, -height, 1, 32, 0, width * height * 4, 0, 0, 0, 0)
     dc = gdi.CreateCompatibleDC(None)
     bits = ctypes.c_void_p()
     bitmap = gdi.CreateDIBSection(dc, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
-    font = gdi.CreateFontW(-14, 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 3, 0, 'Microsoft YaHei UI')
+    font = gdi.CreateFontW(-height if solo_rows else -14, 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 3, 0, 'Microsoft YaHei UI')
     old_bitmap = old_font = None
     try:
         if not dc or not bitmap or not bits.value or not font:
             raise OSError('Title rendering unavailable')
         old_bitmap = gdi.SelectObject(dc, bitmap)
         old_font = gdi.SelectObject(dc, font)
-        ctypes.memset(bits, 0, width * HEIGHT * 4)
         gdi.SetTextColor(dc, 0xFFFFFF)
         gdi.SetBkMode(dc, 1)
-        rect = wintypes.RECT(0, 0, width, HEIGHT)
-        if not user.DrawTextW(dc, text, -1, ctypes.byref(rect), 0x8000 | 0x800 | 0x20 | 4):
-            raise OSError('Title rendering failed')
-        gdi.GdiFlush()
-        pixels = ctypes.string_at(bits, width * HEIGHT * 4)
+        def draw(line):
+            ctypes.memset(bits, 0, width * height * 4)
+            rect = wintypes.RECT(0, 0, width, height)
+            if not user.DrawTextW(dc, line, -1, ctypes.byref(rect), 0x8000 | 0x800 | 0x20 | 4):
+                raise OSError('Title rendering failed')
+            gdi.GdiFlush()
+            return ctypes.string_at(bits, width * height * 4)
+
+        if solo_rows:
+            def measure(line):
+                size = wintypes.SIZE()
+                units = len(line.encode('utf-16-le')) // 2
+                if not gdi.GetTextExtentPoint32W(dc, line, units, ctypes.byref(size)):
+                    raise OSError('Title measurement failed')
+                return size.cx
+            return b''.join(_downsample(draw(line), width, height) for line in _wrap_title(text, measure, solo_rows))
+        pixels = draw(text)
         packed = bytearray(width * HEIGHT // 8)
         for i in range(width * HEIGHT):
             if max(pixels[i * 4:i * 4 + 3]) >= 96:
@@ -96,7 +150,7 @@ class TaskCards:
         except (OSError, ValueError, UnicodeError):
             self.titles, self.stamp = {}, None
 
-    def build(self, body, aliases):
+    def build(self, body, aliases, *, solo_rows=0):
         self.read_titles()
         active = [s for s in body['sessions'] if s['display'] in ('working', 'waitingApproval')]
         previous = {key: i for i, key in enumerate(self.slots)}
@@ -109,6 +163,14 @@ class TaskCards:
         cards = []
         for slot, alias in enumerate(self.slots):
             title = self.titles.get(real_ids.get(alias)) or f'Conversation {alias}'
+            if solo_rows and len(active) == 1:
+                try:
+                    pixels = render_title(title, solo_rows=solo_rows)
+                    if len(pixels) in (1000, 2000):
+                        card = dict(slot=slot, id=alias, bitmap=base64.b64encode(pixels).decode('ascii'))
+                        return dict(active=1, cards=[card], soloRows=len(pixels) // 1000)
+                except (OSError, ValueError):
+                    pass
             try:
                 pixels = self.renderer(title)
             except (OSError, ValueError):

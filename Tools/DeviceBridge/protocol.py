@@ -246,10 +246,16 @@ def validate_snapshot(body, limits):
     if 'taskCards' in body:
         screen = body['taskCards']
         active = {s['id'] for s in sessions if s['display'] in ('working', 'waitingApproval')}
-        if (not isinstance(screen, dict) or set(screen) not in ({'active', 'cards'}, {'active', 'cards', 'labels'})
+        if (not isinstance(screen, dict) or set(screen) not in ({'active', 'cards'}, {'active', 'cards', 'labels'}, {'active', 'cards', 'soloRows'})
                 or type(screen['active']) is not int or screen['active'] != len(active)
                 or not isinstance(screen['cards'], list) or len(screen['cards']) != min(4, len(active))):
             raise ProtocolError('invalid-task-cards')
+        raster_bytes = 320
+        if 'soloRows' in screen:
+            rows = screen['soloRows']
+            if len(active) != 1 or type(rows) is not int or rows not in (1, 2):
+                raise ProtocolError('invalid-task-cards')
+            raster_bytes = rows * 1000
         if 'labels' in screen:
             try:
                 labels = base64.b64decode(screen['labels'], validate=True)
@@ -263,11 +269,11 @@ def validate_snapshot(body, limits):
                     or type(card['slot']) is not int or not 0 <= card['slot'] < 4 or card['slot'] in slots
                     or not isinstance(card['id'], str)
                     or card['id'] not in active or card['id'] in aliases
-                    or not isinstance(card['bitmap'], str) or len(card['bitmap']) != 428):
+                    or not isinstance(card['bitmap'], str) or len(card['bitmap']) != 4 * ((raster_bytes + 2) // 3)):
                 raise ProtocolError('invalid-task-card')
             try:
                 data = base64.b64decode(card['bitmap'], validate=True)
-                if len(data) != 320 or base64.b64encode(data).decode('ascii') != card['bitmap']:
+                if len(data) != raster_bytes or base64.b64encode(data).decode('ascii') != card['bitmap']:
                     raise ValueError('Invalid raster')
             except ValueError as error:
                 raise ProtocolError('invalid-task-bitmap') from error
