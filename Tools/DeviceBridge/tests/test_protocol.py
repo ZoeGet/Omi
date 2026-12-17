@@ -84,6 +84,38 @@ class LightReadbackTests(unittest.TestCase):
         ack["body"]["lightOutput"] = output
         return self.host.accept(ack)
 
+    def test_firmware_identity_is_optional_and_scoped_to_the_handshake(self):
+        self.assertIsNone(self.host.firmware)
+        for name in ("omi", "omi-debug"):
+            self.welcome["body"].update(firmware=name, firmwareVersion="0.1.0")
+            host = HostSession(self.welcome, TEST_LIMITS)
+            self.assertEqual((host.firmware, host.firmware_version), (name, "0.1.0"))
+        self.welcome["body"]["firmwareVersion"] = "bad\nversion"
+        self.assertIsNone(HostSession(self.welcome, TEST_LIMITS).firmware_version)
+        self.welcome["body"].update(firmware="future", firmwareVersion="3.0")
+        host = HostSession(self.welcome, TEST_LIMITS)
+        self.assertIsNone(host.firmware)
+        self.assertIsNone(host.firmware_version)
+
+    def test_local_preset_is_independent_of_monitor_output(self):
+        self.assertIsNone(self.host.local_preset)
+        preset = dict(effect="rainbow", red=255, green=255, blue=255, brightness=16)
+        self.welcome["body"].update(brightnessLimit=32, localPreset=preset)
+        self.assertEqual(HostSession(self.welcome, TEST_LIMITS).local_preset, preset)
+        ack = self.device.receive(self.host.prepare("heartbeat", {}), 1)
+        ack["body"].update(lightOutput=self.output, localPreset=dict(preset, effect="sweep"))
+        self.host.accept(ack)
+        self.assertEqual(self.host.local_preset["effect"], "sweep")
+        self.assertEqual(self.host.light_output["effect"], "centerExpand")
+        self.welcome["body"]["localPreset"]["brightness"] = 256
+        with self.assertRaises(ProtocolError):
+            HostSession(self.welcome, TEST_LIMITS)
+
+    def test_active_output_without_deadline(self):
+        output = dict(self.output, remainingSeconds=-1)
+        self.heartbeat(output, 1)
+        self.assertEqual(self.host.light_output, output)
+
     def test_readback_is_independent_of_session_state_and_preserved_across_snapshot(self):
         self.assertEqual(self.heartbeat(self.output, 1)["state"]["mode"], "local")
         received = self.host.light_output_at

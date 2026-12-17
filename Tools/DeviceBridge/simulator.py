@@ -1,4 +1,5 @@
 import copy
+import re
 import time
 
 from protocol import (Limits, MAX_SEQUENCE, OPERATIONS, ProtocolError, decode, encode, envelope,
@@ -207,9 +208,19 @@ class HostSession:
         self.limits = Limits(min(limits.max_json_bytes, body["maxJsonBytes"]),
                              min(limits.max_sessions, body["maxSessions"]))
         self.operations = body["operations"]
+        #  每次握手独立识别固件，未知版本沿用设备回读 / Identify each connection independently and fall back to readback for unknown builds
+        firmware = body.get("firmware")
+        self.firmware = firmware if firmware in ("omi", "omi-debug") else None
+        version = body.get("firmwareVersion")
+        self.firmware_version = (version if self.firmware and isinstance(version, str)
+                                 and re.fullmatch(r"[0-9][0-9A-Za-z.+_-]{0,30}", version) else None)
         self.brightness_limit = body.get("brightnessLimit")
         if "brightnessLimit" in body and (type(self.brightness_limit) is not int or not 0 <= self.brightness_limit <= 255):
             raise ProtocolError("invalid-capabilities")
+        self.local_preset = None
+        if "localPreset" in body:
+            validate_light(body["localPreset"])
+            self.local_preset = copy.deepcopy(body["localPreset"])
         self.light_output_supported = body.get("lightOutput", False)
         if type(self.light_output_supported) is not bool or (self.light_output_supported and
                 (self.brightness_limit is None or "heartbeat" not in self.operations)):
@@ -295,12 +306,16 @@ class HostSession:
             if "lightOutput" not in reply["body"]:
                 raise ProtocolError("missing-light-output")
             validate_light_output(reply["body"]["lightOutput"], self.brightness_limit)
+            if "localPreset" in reply["body"]:
+                validate_light(reply["body"]["localPreset"])
         if "monitorProfile" in self.operations:
             validate_monitor_profile(reply["body"].get("monitorProfile"))
             self.monitor_profile = copy.deepcopy(reply["body"]["monitorProfile"])
         elif "monitorProfile" in reply["body"]:
             raise ProtocolError("unnegotiated-monitor-profile")
         if readback:
+            if "localPreset" in reply["body"]:
+                self.local_preset = copy.deepcopy(reply["body"]["localPreset"])
             self.light_output = copy.deepcopy(reply["body"]["lightOutput"])
             self.light_output_at = int(time.time() * 1000) if self.light_output else None
         elif not reply["body"]["ok"]:

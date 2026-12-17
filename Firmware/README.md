@@ -6,7 +6,7 @@
 
 本项目面向 PCB_1。日常使用和发布选 `omi`，开发排障选 `omi-debug`。两者使用同一块 ESP32-S3-WROOM-1-N16R8 板、16 MB Flash、8 MB OPI PSRAM 和同一分区表。`esp32-s3-devkitc-1` 是 PlatformIO 板型标识。其他板需要先核对引脚、外设、供电和内存模式。
 
-两版均有时钟与温湿度、电量估算、KEY1 切页和配对、USB 与 Wi-Fi 控制、任务卡和每周剩余额度、灯光回读及五状态监控灯效。均使用 RMT 驱动 15 颗 LED，开机熄灯、限亮 16/255、首次点亮后 600 秒自动关灯。
+两版均有时钟与温湿度、电量估算、KEY1 切页和配对、USB 与 Wi-Fi 控制、任务卡和每周剩余额度、灯光回读及五状态监控灯效。均使用 RMT 驱动 15 颗 LED，开机熄灯，默认亮度为 50%（档位 16），上限为 100%（档位 32）。正式版支持持续点亮，诊断版首次点亮后 600 秒自动关灯。
 
 | 项目 | 工具链版本 |
 | --- | --- |
@@ -29,7 +29,7 @@
 | `omi`（默认） | `pio run -d Firmware` | `Firmware/.pio/build/omi/firmware.bin` |
 | `omi-debug` | `pio run -d Firmware -e omi-debug` | `Firmware/.pio/build/omi-debug/firmware.bin` |
 
-`omi-debug` 继承 `omi`，仅增加 `OMIPET_DIAGNOSTICS=1`。编译优化、屏幕读数、温湿度补偿、协议与灯光保护保持一致。切换版本无需更换桌面软件。
+`omi-debug` 继承 `omi`，启用串口诊断 `OMIPET_DIAGNOSTICS=1` 和定时关灯 `OMIPET_LED_TEST_TIMER=1`。两版共用屏幕读数、温湿度补偿、通信协议和桌面软件。每次 USB 或 Wi-Fi 握手都会报告固件名称和版本号，版本号来自 `Firmware/CMakeLists.txt` 中的 `PROJECT_VER`。
 
 ### 串口诊断
 
@@ -37,7 +37,7 @@
 
 | 记录 | 使用方法 |
 | --- | --- |
-| `[BOOT] firmware=omi` 或 `firmware=omi-debug` | 确认当前应用。两版均应看到 `boot=off`、`cap=16` 和 `limit_ms=600000` |
+| `[BOOT] firmware=omi` 或 `firmware=omi-debug` | 两版均输出 `boot=off` 和 `cap=16`。正式版输出 `timer=disabled`，诊断版计时任务就绪时输出 `timer=ready limit_ms=600000` |
 | `[KEY1]` | 短按切换 `page=tasks` 和 `page=dashboard`。联网后长按约 3 秒打开六位码配对页，短按取消 |
 | `[SYS]`、`[NET]`、`[PROTO]` | 检查心跳、网络状态、各段最长耗时及串口通信。系统日志使用 UART0，避免与 USB 协议争用 |
 | `[PWR]`、`[BAT-STATE]`、`[BAT-CAL]` | 查看供电状态、电池采样和滤波，见[电源说明](#pcb_1-电源信号) |
@@ -47,7 +47,9 @@
 
 联网任务运行在 CPU0，CPU1 主循环负责屏幕、按键、USB 和灯效。`[NET] worker=failed` 表示网络任务启动失败。
 
-计时从首个非黑帧开始。呼吸过零、调光、切换亮灯效果或切页不会重置计时。到期后应看到 `timeout` 和 `black_tx=1`，并另行确认 15 颗灯熄灭。再次使用前先明确应用“关闭灯光”。亮度调到零或选择黑色不会解除锁定。本地灯光设置可能在拔线后保留。出现异常发热或灯光失控时立即断电停止使用。
+正式版的本地和监控灯效均可持续运行。仅诊断版从首个非黑帧开始计时。呼吸过零、调光、切换亮灯效果或切页不会重置计时。到期后应看到 `timeout` 和 `black_tx=1`，并另行确认 15 颗灯熄灭。再次使用前先明确应用“关闭灯光”。亮度调到零或选择黑色不会解除锁定。
+
+两版在监控断联且没有其他有效监控来源时都会关灯。本地灯光设置可能在拔线后保留。出现异常发热或灯光失控时立即断电停止使用。
 
 ### 烧录模板
 

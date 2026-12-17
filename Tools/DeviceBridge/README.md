@@ -11,7 +11,7 @@
 
 `omi`（默认）和 `omi-debug` 均支持 USB 任务与灯光控制、20 ms 短信号过滤、按键配对、认证 WSS、`lightOutput` 和 `weeklyQuota`。USB 有效监控优先，释放后可由无线接续。诊断版多出的串口日志保持独立，不改变协议。
 
-主机根据 `welcome.body` 选择功能。两版固件均开机熄灯、限亮 16/255，从首个非黑帧起 600 秒后自动关灯。
+主机根据 `welcome.body` 选择功能。两版固件均开机熄灯、默认亮度 50%（档位 16），最高 100%（档位 32）。握手和心跳中的 `localPreset` 是设备保存的本地灯效，实际发光指令见 `lightOutput`。`omi` 支持持续点亮，`omi-debug` 从首个非黑帧起 600 秒后自动关灯。
 
 ## 传输与信封 / Transport and envelope
 
@@ -37,7 +37,7 @@
 ## 握手与确认 / Handshake and acknowledgements
 
 1. USB 通过 `\n@OMI ?\n` 发起探测，设备返回 welcome。模拟器调用 `open()` 创建连接。
-2. welcome 返回 `operations`、`maxJsonBytes`、`maxSessions`、`leaseMs`。主机取双方资源上限的较小值。PCB_1 支持 hello、heartbeat、snapshot、release、light 和 monitorProfile。`monitorLights=true` 表示支持监控灯效，`monitorGreenOff=true` 表示使用绿色回退和监控断联关灯策略。
+2. PCB_1 在 `welcome.body` 中提供 `firmware`（`omi` 或 `omi-debug`）和 `firmwareVersion`（固件的 `PROJECT_VER`）。每次重新连接时，桌面端从本次握手读取固件信息。welcome 返回 `operations`、`maxJsonBytes`、`maxSessions`、`leaseMs`。主机取双方资源上限的较小值。PCB_1 支持 hello、heartbeat、snapshot、release、light 和 monitorProfile。`monitorLights=true` 表示支持监控灯效，`monitorGreenOff=true` 表示使用绿色回退和监控断联关灯策略。
    `brightnessLimit` 为 0–255 的整数，约束本地和监控输出亮度。
 3. 主机发送序号 1 的 hello，正文严格为 `{"protocol":1}`，确认后才能发送其他操作。
 4. 每条 ack 回显 boot/channel/session/seq 和 `command`，包含 `ok`、`code`、`duplicate`、`state`。主机检查关联标识与状态结构，不接受其他连接的确认。
@@ -90,7 +90,7 @@ snapshot 正文包含：
 
 ### 本地灯光
 
-`light` 正文严格包含 `effect/red/green/blue/brightness`。`effect` 可选 `solid`、`rainbow`、`breathe`、`sweep`、`centerExpand` 或 `off`，四个数值字段为 0–255 整数。设备按输出上限限制亮度并自行播放动画。监控中返回 `monitor-mode-active`。同序号重试不会重新启动动画。本地设置可在断开连接后保留。定时关灯后，请先应用 `off` 再选择灯效。
+`light` 正文严格包含 `effect/red/green/blue/brightness`。`effect` 可选 `solid`、`rainbow`、`breathe`、`sweep`、`centerExpand` 或 `off`，四个数值字段为 0–255 整数。设备按输出上限限制亮度并自行播放动画。监控中返回 `monitor-mode-active`。同序号重试不会重新启动动画。本地设置可在断开连接后保留。诊断版定时关灯后，请先应用 `off` 再选择灯效。
 
 ### 监控快照中的周额度
 
@@ -106,7 +106,7 @@ snapshot 正文包含：
 | `status` | 监控使用的五状态之一，其他情况为空字符串 |
 | `effect` / `red` / `green` / `blue` / `brightness` | 生效灯效、基础 RGB 和限亮后的全局亮度。彩虹没有固定颜色，RGB 置零。呼吸暗帧保留灯效。关灯时灯效为 `off`，RGB 和亮度均为零 |
 | `reason` | `active`、`boot`、`manual`、`profile`、`disconnect`、`zero-brightness`、`black` 或 `timeout` |
-| `remainingSeconds` | 未开始为 −1，计时中为向上取整的剩余秒数，超时锁定为 0。计时自首个非黑帧开始，调光不重置 |
+| `remainingSeconds` | `omi` 始终为 −1。`omi-debug` 计时前为 −1，计时中为向上取整的剩余秒数，超时锁定为 0。调光不重置计时。握手未标明版本时，桌面端根据正数剩余秒数显示倒计时 |
 
 读取忙、RMT 不可用或关灯操作进行中时，`lightOutput` 为 `null`。主机清除显示值，等待新心跳。桌面端记录电脑接收时间 `lightOutputAt`，单位为 Unix 毫秒。
 
