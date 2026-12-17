@@ -66,6 +66,40 @@ class LifecycleReaderTests(unittest.TestCase):
         self.advance(90)
         self.assertEqual(self.wire(self.reader())["overallStatus"], "waitingApproval")
 
+    def test_foreground_choices_take_priority_before_stop_until_last_reply(self):
+        event = self.snapshot["sessions"][0]
+        current = dict(turnId="turn", closed=False, pendingInputIds=["one", "two"],
+                       asyncInputIds=["one", "two"])
+        old = dict(turnId="old", closed=True, pendingInputIds=["old-call"], asyncInputIds=["old-call"])
+        event.update(foregroundTurnId="turn", turnStates=[old, current], pendingInputCount=3)
+        for remaining in (["one", "two"], ["two"], []):
+            current["pendingInputIds"] = remaining
+            event["pendingInputCount"] = len(remaining) + 1
+            self.save()
+            view = self.reader()
+            expected = "waitingApproval" if remaining else "working"
+            self.assertEqual(view["overallStatus"], expected)
+            body = self.wire(view)
+            self.assertEqual(body["overallStatus"], expected)
+            self.assertEqual(body["sessions"][0]["observed"], "working")
+            self.assertNotIn("old-call", json.dumps(view))
+            self.advance(90)
+            self.assertEqual(self.wire(self.reader())["overallStatus"], expected)
+
+    def test_unverified_or_malformed_input_cannot_force_waiting(self):
+        event = self.snapshot["sessions"][0]
+        turn = dict(turnId="turn", closed=False, pendingInputIds=["one"], asyncInputIds=["one"])
+        event.update(foregroundTurnId="turn", turnStates=[turn])
+        self.host = "exited"
+        self.save()
+        self.assertEqual(self.wire(self.reader())["overallStatus"], "unknown")
+        self.host = "running"
+        for states in (None, [None], [dict(turn, pendingInputIds="one")], [dict(turn, asyncInputIds=[])],
+                       [dict(turn, turnId="old")], [dict(turn, closed=True)]):
+            event["turnStates"] = states
+            self.save()
+            self.assertEqual(self.wire(self.reader())["overallStatus"], "working")
+
     def test_historical_sessions_do_not_exhaust_device_capacity_or_modify_history(self):
         old = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
         for number in range(17):

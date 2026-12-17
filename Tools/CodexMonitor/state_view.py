@@ -34,6 +34,21 @@ def overall_status(sessions):
     return "unknown"
 
 
+def foreground_choice_pending(session):
+    #  会话计数含历史问题，只匹配当前轮次仍待回复的异步调用。 / Session totals include history; match only pending async calls in the foreground turn.
+    current = session.get("foregroundTurnId")
+    turns = session.get("turnStates")
+    if not isinstance(current, str) or not current or not isinstance(turns, list):
+        return False
+    for turn in turns:
+        if not isinstance(turn, dict) or turn.get("turnId") != current:
+            continue
+        pending, calls = turn.get("pendingInputIds"), turn.get("asyncInputIds")
+        return (turn.get("closed") is False and isinstance(pending, list) and isinstance(calls, list)
+                and any(isinstance(key, str) and key and key in calls for key in pending))
+    return False
+
+
 def project(snapshot, *, now=None, max_age_seconds=None, source_unavailable=False):
     now = now if now is not None else datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
@@ -70,6 +85,8 @@ def project(snapshot, *, now=None, max_age_seconds=None, source_unavailable=Fals
             result["sessions"] = []
             return result
         seen.add(session_id)
+        if status == "working" and foreground_choice_pending(observed):
+            entry["foregroundChoicePending"] = True
         try:
             observed_at = utc_time(observed["updatedAtUtc"])
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
@@ -211,7 +228,9 @@ class LifecycleReader:
                         or self.admitted.get(session_id) == proof):
                     retained[session_id] = proof
                     #  限制：漏结束事件会保留状态，待逐聊天校验接口替换。 / shortcut: missed end events retain state; replace when per-chat verification is available.
-                    entry.update(displayStatus=entry["lastObservedStatus"], reason="observed-lifecycle",
+                    #  宿主校验通过后优先提示用户选择，保留采集器原始状态。 / Prioritize choices after host verification while preserving the collector's observation.
+                    display = "waitingApproval" if entry.get("foregroundChoicePending") else entry["lastObservedStatus"]
+                    entry.update(displayStatus=display, reason="observed-lifecycle",
                                  assessmentAgeSeconds=0)
         #  历史不占设备会话名额；已接纳的运行/等待不按静默时长淘汰。 / History consumes no device slots; admitted work and waits survive silence.
         visible, completed = [], []
