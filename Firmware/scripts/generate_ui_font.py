@@ -8,7 +8,8 @@ from PIL import Image, ImageDraw, ImageFont
 FONT_SHA256 = '2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b'
 LABELS = ('桌面伙伴设备温度湿度已连接离线配网中语音就绪正在聆听配对未就绪'
           '等待联网校时任务活动更多暂无活动任务来源不可用标题不可用等待操作正在处理'
-          '在电脑端输入配对码后失效离线语音试试说「亮一点」我在听')
+          '在电脑端输入配对码后失效离线语音试试说「亮一点」我在听'
+          '短按取消请先成功尝次数过多重试稍准备周余')
 SIZES = {
     11: ''.join(chr(i) for i in range(32, 127)) + '°',
     14: ''.join(chr(i) for i in range(32, 127)) + LABELS,

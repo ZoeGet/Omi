@@ -37,10 +37,20 @@ struct UiState {
   bool provisioning = false;
   bool batteryValid = false;
   uint8_t battery = 0;
+#if OMIPET_POWER_UI
+  bool externalPower = false;
+#elif OMIPET_POWER_PROBE
+  bool vinN = false;
+  bool statN = false;
+  uint16_t centivolts = 0;
+#endif
   bool tasks = false;
   char pairingCode[7] = {};
   char pairingAddress[16] = {};
   uint16_t pairingSeconds = 0;
+#if OMIPET_PCB1_WIRELESS
+  const char* pairingNotice = nullptr;
+#endif
 };
 UiState gState, gRendered;
 OmiPetProtocol::TaskScreen gTasks, gRenderedTasks;
@@ -48,12 +58,22 @@ Page gRenderedPage = Page::Dashboard;
 bool gRenderedValid = false;
 int gFullRow = -1;
 bool gFullStale = false;
+#if OMIPET_PCB1
+Page gSelectedPage = Page::Dashboard;
+#endif
 
 Page page() {
+#if OMIPET_PCB1_WIRELESS
+  if (gState.pairingNotice) return Page::Pairing;
+#endif
   if (gState.pairingSeconds) return Page::Pairing;
+#if OMIPET_PCB1
+  return gSelectedPage;
+#else
   if (gState.tasks) return Page::Tasks;
   if (std::strcmp(gState.voice, "LISTENING") == 0) return Page::Listening;
   return Page::Dashboard;
+#endif
 }
 
 void pixel(int x, int y, uint16_t color) {
@@ -156,12 +176,14 @@ void face(int x, int y, bool listening) {
   rect(x + 37, y + 39, 2, 3, kAccent);
 }
 
+#if !OMIPET_PCB1
 const char* voiceLabel() {
   if (std::strcmp(gState.voice, "LISTENING") == 0) return "正在聆听";
   if (std::strcmp(gState.voice, "PAIR UNREADY") == 0) return "配对未就绪";
   if (std::strcmp(gState.voice, "IDLE") == 0) return "语音就绪";
   return gState.voice;
 }
+#endif
 
 void header(Page current) {
   rect(11, 10, 6, 6, kAccent, 3);
@@ -169,16 +191,45 @@ void header(Page current) {
   char label[48] = {};
   if (current == Page::Tasks) {
     std::snprintf(label, sizeof(label), "Codex  %u %s", gTasks.active, "活动");
+#if OMIPET_WEEKLY_QUOTA
+    char weekly[24] = "周余 --%";
+    if (gTasks.weeklyRemaining >= 0)
+      std::snprintf(weekly, sizeof(weekly), "周余 %u%%", unsigned(gTasks.weeklyRemaining));
+    text(weekly, 169, 19, 14, gTasks.weeklyRemaining >= 0 ? kText : kMuted);
+#endif
   } else {
     std::snprintf(label, sizeof(label), "%s", current == Page::Pairing ? "设备配对" : current == Page::Listening ? "离线语音" : "桌面伙伴");
   }
   text(label, 57, 19, 14, kMuted);
+#if OMIPET_POWER_UI
+  if (gState.batteryValid) std::snprintf(label, sizeof(label), "%u%%", unsigned(gState.battery));
+  const char* percent = gState.batteryValid ? label : "--%";
+  const int percentX = 373 - textWidth(percent, 14);
+  if (gState.externalPower) {
+    //  闪电各行的起点和宽度，图标右侧与电量间隔 3 像素 / Bolt row offsets and widths, leaving 3 pixels before the percentage
+    static constexpr uint8_t bolt[][2] = {
+        {6, 2}, {5, 3}, {4, 3}, {3, 4}, {2, 4}, {1, 5}, {0, 10},
+        {0, 9}, {4, 4}, {4, 3}, {3, 3}, {3, 2}, {2, 2}, {2, 1}};
+    int y = 6;
+    for (const auto& row : bolt) rect(percentX - 10 - 3 + row[0], y++, row[1], 1, kAccent);
+  }
+  text(percent, percentX, 19, 14, gState.batteryValid ? kText : kMuted);
+#elif OMIPET_POWER_PROBE
+  if (gState.centivolts) {
+    std::snprintf(label, sizeof(label), "%u.%02uV", gState.centivolts / 100U, gState.centivolts % 100U);
+  }
+  text(gState.centivolts ? label : "--.--V", 186, 19, 14, kText);
+  std::snprintf(label, sizeof(label), "45:%u 48:%u", unsigned(gState.vinN), unsigned(gState.statN));
+  text(label, 306, 19, 14, kAccent);
+#endif
   const char* network = gState.network ? "已连接" : gState.provisioning ? "配网中" : "离线";
   text(network, 294 - textWidth(network, 14), 19, 14, gState.network ? kAccent : kMuted);
+#if !OMIPET_PCB1
   rect(299, 8, 1, 12, kLine);
   const char* voice = voiceLabel();
   if (textWidth(voice, 14) <= 70) text(voice, 305, 19, 14, kMuted);
   else text("VOICE", 305, 19, 14, kMuted);
+#endif
   rect(380, 7, 24, 12, kLine, 3);
   rect(405, 11, 2, 4, kMuted);
   if (gState.batteryValid) {
@@ -248,6 +299,13 @@ void listening() {
 }
 
 void pairing() {
+#if OMIPET_PCB1_WIRELESS
+  if (gState.pairingNotice) {
+    centered(gState.pairingNotice, 87, 14, kAccent);
+    return;
+  }
+  centered("短按 KEY1 取消", 125, 14, kMuted);
+#endif
   centered("在电脑端输入配对码", 48, 14, kMuted);
   char code[8];
   std::snprintf(code, sizeof(code), "%.3s %.3s", gState.pairingCode, gState.pairingCode + 3);
@@ -281,6 +339,18 @@ void flush(int x, int y, int width, int height) {
 bool changed(const char* a, const char* b) { return std::strcmp(a, b) != 0; }
 
 bool sameState() {
+#if OMIPET_PCB1_WIRELESS
+  if (gState.pairingNotice != gRendered.pairingNotice) return false;
+#endif
+#if OMIPET_POWER_UI
+  if (gState.externalPower != gRendered.externalPower) return false;
+#elif OMIPET_POWER_PROBE
+  if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN ||
+      gState.centivolts != gRendered.centivolts) return false;
+#endif
+#if OMIPET_WEEKLY_QUOTA
+  if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining) return false;
+#endif
   if (changed(gState.temperature, gRendered.temperature) || changed(gState.humidity, gRendered.humidity) ||
       changed(gState.clock, gRendered.clock) || changed(gState.date, gRendered.date) ||
       changed(gState.voice, gRendered.voice) || changed(gState.pairingCode, gRendered.pairingCode) ||
@@ -301,6 +371,9 @@ void refresh() {
   if (!gStarted) return;
   const Page current = page();
   const bool full = !gRenderedValid || current != gRenderedPage ||
+#if OMIPET_PCB1_WIRELESS
+      gState.pairingNotice != gRendered.pairingNotice ||
+#endif
       (current == Page::Tasks && (gTasks.available != gRenderedTasks.available ||
                                  (gTasks.active == 0) != (gRenderedTasks.active == 0)));
   if (full || gFullRow >= 0) {
@@ -326,10 +399,27 @@ void refresh() {
   else {
     if (gState.network != gRendered.network || gState.provisioning != gRendered.provisioning)
       flush(250, 4, 45, 19);
+#if OMIPET_POWER_UI
+    //  电量位数变化会移动闪电，一次刷新覆盖新旧位置 / Redraw both bolt positions when the digit count changes
+    if (gState.externalPower != gRendered.externalPower || gState.battery != gRendered.battery ||
+        gState.batteryValid != gRendered.batteryValid)
+      flush(322, 4, 88, 19);
+#else
     if (gState.battery != gRendered.battery || gState.batteryValid != gRendered.batteryValid)
       flush(378, 4, 32, 19);
+#if OMIPET_POWER_PROBE
+    if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN) flush(303, 4, 72, 19);
+    if (gState.centivolts != gRendered.centivolts) flush(183, 4, 58, 19);
+#endif
+#endif
+#if !OMIPET_PCB1
     if (changed(gState.voice, gRendered.voice)) flush(305, 4, 70, 19);
+#endif
     if (current == Page::Tasks && gTasks.active != gRenderedTasks.active) flush(55, 4, 190, 19);
+#if OMIPET_WEEKLY_QUOTA
+    else if (current == Page::Tasks && gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining)
+      flush(167, 4, 78, 19);
+#endif
     if (current == Page::Dashboard) {
       if (gState.timeValid != gRendered.timeValid) flush(96, 44, 158, 49);
       else if (changed(gState.clock, gRendered.clock)) {
@@ -397,6 +487,18 @@ void setBatteryStatus(uint8_t percent, bool valid) {
   gState.batteryValid = valid;
 }
 
+#if OMIPET_POWER_UI
+void setExternalPower(bool present) {
+  gState.externalPower = present;
+}
+#elif OMIPET_POWER_PROBE
+void setPowerProbe(bool vinN, bool statN, float voltageV) {
+  gState.vinN = vinN;
+  gState.statN = statN;
+  gState.centivolts = voltageV > 0 && voltageV <= 5.0F ? uint16_t(voltageV * 100 + 0.5F) : 0;
+}
+#endif
+
 void setNetworkStatus(bool connected, bool provisioning, const char*) {
   gState.network = connected;
   gState.provisioning = provisioning;
@@ -420,6 +522,12 @@ void setVoiceStatus(const char* statusText) {
   std::snprintf(gState.voice, sizeof(gState.voice), "%s", statusText);
 }
 
+#if OMIPET_PCB1_WIRELESS
+void setPairingNotice(const char* message) {
+  gState.pairingNotice = message;
+}
+#endif
+
 void setPairingCode(const char* sixDigits, uint16_t secondsRemaining, const char* address) {
   bool valid = sixDigits && secondsRemaining > 0 && secondsRemaining <= 300 && std::strlen(sixDigits) == 6;
   if (valid) for (unsigned i = 0; i < 6; ++i) valid = valid && sixDigits[i] >= '0' && sixDigits[i] <= '9';
@@ -437,8 +545,18 @@ void setPairingCode(const char* sixDigits, uint16_t secondsRemaining, const char
 
 void setTaskScreen(bool enabled, bool connected, const OmiPetProtocol::TaskScreen* screen) {
   gState.tasks = enabled && connected;
+#if OMIPET_PCB1
+  if (!gState.tasks) screen = nullptr;
+#endif
   gTasks = screen ? *screen : OmiPetProtocol::TaskScreen{};
 }
+
+#if OMIPET_PCB1
+bool togglePage() {
+  gSelectedPage = gSelectedPage == Page::Dashboard ? Page::Tasks : Page::Dashboard;
+  return gSelectedPage == Page::Tasks;
+}
+#endif
 
 void update() { refresh(); }
 }  //  OmiPetUi 命名空间 / OmiPetUi namespace

@@ -88,6 +88,29 @@ def main():
              path(native / "task_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
              "-o", path(output / "task_ui_native")])
         task_ui_result = run([path(output / "task_ui_native")])
+        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_PROBE=1",
+             "-I" + path(native / "task_ui"), "-I" + path(includes),
+             path(native / "power_probe_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             "-o", path(output / "power_probe_native")])
+        power_result = run([path(output / "power_probe_native")])
+        power_ui_tests = []
+        for management, weekly in ((0, 0), (1, 0), (1, 1)):
+            run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+                 "-DOMIPET_PCB1=1", "-DOMIPET_POWER_PROBE=1", "-DOMIPET_POWER_UI=1",
+                 f"-DOMIPET_BATTERY_MANAGEMENT={management}", f"-DOMIPET_WEEKLY_QUOTA={weekly}",
+                 "-I" + path(native / "task_ui"), "-I" + path(includes),
+                 path(native / "power_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+                 "-o", path(output / "power_ui_native")])
+            power_ui_tests.extend(run([path(output / "power_ui_native")]).stdout.splitlines())
+        battery_tests = []
+        for enabled, management in ((0, 0), (1, 0), (1, 1)):
+            run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+                 f"-DOMIPET_BATTERY_FILTER={enabled}", f"-DOMIPET_BATTERY_MANAGEMENT={management}",
+                 "-I" + path(native / "battery"), "-I" + path(includes),
+                 path(native / "battery_filter_native.cpp"), path(repository / "Firmware/src/battery_monitor.cpp"),
+                 "-o", path(output / "battery_native")])
+            battery_tests.extend(run([path(output / "battery_native")]).stdout.splitlines())
         run(["gcc", "-std=c99", *sanitizer, "-I" + path(cjson), "-c", path(cjson / "cJSON.c"),
              "-o", path(output / "cjson.o")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *fixture_flags,
@@ -135,6 +158,7 @@ def main():
         desktop_result = run([path(output / "desktop_control_native")])
         monitor_policy_flags = desktop_flags + ["-DOMIPET_MONITOR_LIGHTS=1", "-DOMIPET_MONITOR_GREEN_OFF=1"]
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
+             "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
              "-I" + path(native), "-I" + path(native / "mock_idf"), "-I" + path(includes), "-I" + path(cjson),
              path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/monitor_light_profiles.cpp"),
              path(repository / "Firmware/src/device_protocol_envelope.cpp"),
@@ -158,10 +182,22 @@ def main():
              path(repository / "Firmware/src/led_controller.cpp"),
              "-o", path(output / "led_effect_native")])
         effect_result = run([path(output / "led_effect_native")])
+        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-O1", *sanitizer,
+             "-DOMIPET_PCB1=1", "-DOMIPET_PCB1_DAILY=1", "-DOMIPET_LED_TEST_TIMER=1",
+             "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
+             "-I" + path(native), "-I" + path(includes), path(native / "led_cutoff_native.cpp"),
+             path(repository / "Firmware/src/led_controller.cpp"), "-o", path(output / "led_cutoff_native")])
+        cutoff_result = run([path(output / "led_cutoff_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(includes), path(native / "pairing_window_native.cpp"),
              "-o", path(output / "pairing_window_native")])
         pairing_result = run([path(output / "pairing_window_native")])
+        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
+             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_UI=1", "-DOMIPET_PCB1_WIRELESS=1",
+             "-I" + path(native / "task_ui"), "-I" + path(includes),
+             path(native / "pairing_button_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             "-o", path(output / "pairing_button_native")])
+        button_result = run([path(output / "pairing_button_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(includes), path(native / "monitor_transport_native.cpp"),
              "-o", path(output / "monitor_transport_native")])
@@ -203,9 +239,14 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(monitor_policy_result.stdout, end="")
         print(arbiter_result.stdout, end="")
         print(effect_result.stdout, end="")
+        print(cutoff_result.stdout, end="")
         print(audio_result.stdout, end="")
         print(task_ui_result.stdout, end="")
+        print(power_result.stdout, end="")
+        print(*power_ui_tests, sep="\n")
+        print(*battery_tests, sep="\n")
         print(pairing_result.stdout, end="")
+        print(button_result.stdout, end="")
         print(monitor_transport_result.stdout, end="")
         report = dict(result="pass", configChecks=19,
                       nativeTests=[line[5:] for line in result.stdout.splitlines() if line.startswith("PASS ")],
@@ -217,9 +258,14 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
                       monitorPolicyTests=[line[5:] for line in monitor_policy_result.stdout.splitlines() if line.startswith("PASS ")],
                       arbiterTests=[line[5:] for line in arbiter_result.stdout.splitlines() if line.startswith("PASS ")],
                       effectTests=[line[5:] for line in effect_result.stdout.splitlines() if line.startswith("PASS ")],
+                      cutoffTests=[line[5:] for line in cutoff_result.stdout.splitlines() if line.startswith("PASS ")],
                       audioBudgetTests=[line[5:] for line in audio_result.stdout.splitlines() if line.startswith("PASS ")],
                       taskUiTests=[line[5:] for line in task_ui_result.stdout.splitlines() if line.startswith("PASS ")],
+                      powerProbeTests=[line[5:] for line in power_result.stdout.splitlines() if line.startswith("PASS ")],
+                      powerUiTests=[line[5:] for line in power_ui_tests if line.startswith("PASS ")],
+                      batteryTests=[line[5:] for line in battery_tests if line.startswith("PASS ")],
                       pairingWindowTests=[line[5:] for line in pairing_result.stdout.splitlines() if line.startswith("PASS ")],
+                      pairingButtonTests=[line[5:] for line in button_result.stdout.splitlines() if line.startswith("PASS ")],
                       monitorTransportTests=[line[5:] for line in monitor_transport_result.stdout.splitlines() if line.startswith("PASS ")],
                       sofTests=sof_tests,
                       sanitizers=["address", "undefined"],
