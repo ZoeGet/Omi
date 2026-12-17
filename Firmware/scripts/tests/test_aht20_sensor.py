@@ -19,6 +19,7 @@ template<class T> T constrain(T value, T low, T high) { return value < low ? low
 struct TwoWire {
   bool online = true, badCrc = false, shortRead = false, failWrite = false, failStatus = false;
   uint8_t status = 8;
+  uint32_t rawT = 0x60000, rawRH = 0x80000;
   unsigned measurements = 0, resets = 0, statusReads = 0;
   std::vector<uint8_t> bytes;
   size_t cursor = 0;
@@ -41,7 +42,8 @@ struct TwoWire {
       ++statusReads;
       if (!failStatus) bytes.push_back(status);
     } else {
-      bytes = {status, 0x80, 0, 0x06, 0, 0};
+      bytes = {status, uint8_t(rawRH >> 12), uint8_t(rawRH >> 4),
+               uint8_t((rawRH << 4) | (rawT >> 16)), uint8_t(rawT >> 8), uint8_t(rawT)};
       uint8_t crc = 0xFF;
       for (uint8_t byte : bytes) {
         crc ^= byte;
@@ -62,6 +64,21 @@ MAIN = r"""
 #include <cstdio>
 #include "aht20_sensor.cpp"
 using namespace OmiPetSensor;
+
+//  模拟帧的标准换算为 25°C、50%RH / The simulated frame converts to 25°C and 50% RH
+void checkReading(const Aht20Measurement& m) {
+  assert(m.rawTemperature == 0x60000 && m.rawHumidity == 0x80000);
+#if OMIPET_DIAGNOSTICS
+  assert(m.sensorTemperatureC == 25.0F && m.sensorHumidityPercent == 50.0F);
+#endif
+#if OMIPET_AHT20_ENCLOSURE
+  assert(std::fabs(m.temperatureC - 18.0F) < 0.001F);
+  assert(std::fabs(m.humidityPercent - 76.73287F) < 0.001F);
+#else
+  assert(std::fabs(m.temperatureC - (OMIPET_AHT20_NO_OFFSETS ? 25.0F : 21.0F)) < 0.001F);
+  assert(std::fabs(m.humidityPercent - (OMIPET_AHT20_NO_OFFSETS ? 50.0F : 59.0F)) < 0.001F);
+#endif
+}
 
 void resetBus() { Wire = TwoWire{}; tick = 0; delays = 0; }
 
@@ -84,10 +101,13 @@ int main() {
   assert(Wire.resets == 1 && recovering.initialized());
   assert(recovering.consecutiveFailures() == 0 && recovering.measurement().stale);
   assert(recovering.readMeasurement());
-  assert(std::fabs(recovering.measurement().temperatureC - 21.0F) < 0.001F);
-  assert(std::fabs(recovering.measurement().humidityPercent - 59.0F) < 0.001F);
+  checkReading(recovering.measurement());
   assert(recovering.lastError() == Aht20Error::None);
-  std::puts("PASS boot_failure_recovers_and_keeps_compensation");
+#if OMIPET_AHT20_ENCLOSURE
+  std::puts("PASS recovered_enclosure_18C_76_73RH");
+#else
+  std::puts(OMIPET_AHT20_NO_OFFSETS ? "PASS recovered_no_offsets_25C_50RH" : "PASS recovered_offsets_21C_59RH");
+#endif
 
   const auto previous = recovering.measurement();
   Wire.badCrc = true;
@@ -97,12 +117,32 @@ int main() {
   assert(recovering.measurement().valid && recovering.measurement().stale);
   assert(recovering.measurement().timestampMs == previous.timestampMs);
   assert(recovering.measurement().temperatureC == previous.temperatureC);
+  assert(recovering.measurement().humidityPercent == previous.humidityPercent);
   Wire.badCrc = false;
   Wire.shortRead = true;
   assert(!recovering.readMeasurement() && recovering.lastError() == Aht20Error::ShortRead);
   Wire.shortRead = false;
   assert(recovering.readMeasurement());
   std::puts("PASS failed_frames_keep_last_valid_reading");
+
+#if OMIPET_AHT20_ENCLOSURE
+  //  复现实物未补偿帧并检查温湿度联动及饱和上限 / Replay an uncompensated device frame and verify RH scaling and saturation
+  auto checkFrame = [&](uint32_t rawT, uint32_t rawRH, float expectedT, float expectedRH) {
+    Wire.rawT = rawT;
+    Wire.rawRH = rawRH;
+    assert(recovering.readMeasurement());
+    const auto& m = recovering.measurement();
+    assert(m.valid && !m.stale && m.rawTemperature == rawT && m.rawHumidity == rawRH);
+    assert(std::fabs(m.temperatureC - expectedT) < 0.001F);
+    assert(std::fabs(m.humidityPercent - expectedRH) < 0.001F);
+  };
+  checkFrame(429444, 203172, 24.90994F, 29.10228F);
+  checkFrame(0x60000, 0, 18.0F, 0.0F);
+  checkFrame(0x60000, 0x40000, 18.0F, 38.36643F);
+  checkFrame(0x60000, 0xC0000, 18.0F, 100.0F);
+  checkFrame(0x68000, 0x80000, 24.25F, 75.24802F);
+  std::puts("PASS enclosure_real_frame_scaling_and_limits");
+#endif
 
   resetBus();
   Aht20Sensor synchronous;
@@ -134,7 +174,7 @@ int main() {
   Wire.status = 8;
   tick += 1; assert(staged.updateMeasurement());
   assert(staged.measurement().valid && !staged.measurement().stale);
-  assert(std::fabs(staged.measurement().temperatureC - 21.0F) < 0.001F);
+  checkReading(staged.measurement());
   assert(delays == beforeDelays && !staged.updateMeasurement());
   std::puts("PASS staged_conversion_wraparound_polling_and_no_delays");
 
@@ -177,10 +217,13 @@ class Aht20Tests(unittest.TestCase):
             for name in ("Arduino.h", "Wire.h"):
                 (folder / name).write_text('#include "fake.h"\n', encoding="utf-8")
             (folder / "main.cpp").write_text(MAIN, encoding="utf-8")
-            for enabled in (0, 1):
-                with self.subTest(async_enabled=enabled):
+            for enabled, mode in ((a, m) for a in (0, 1) for m in ("default", "raw", "enclosure", "debug")):
+                with self.subTest(async_enabled=enabled, mode=mode):
                     subprocess.run(prefix + ["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", f"-DOMIPET_AHT20_ASYNC={enabled}",
+                        f"-DOMIPET_AHT20_NO_OFFSETS={int(mode == 'raw')}",
+                        f"-DOMIPET_AHT20_ENCLOSURE={int(mode in ('enclosure', 'debug'))}",
+                        f"-DOMIPET_DIAGNOSTICS={int(mode == 'debug')}",
                         "-I" + native(folder), "-I" + native(ROOT / "Firmware/include"),
                         "-I" + native(ROOT / "Firmware/src"), native(folder / "main.cpp"),
                         "-o", native(folder / "test")], check=True, timeout=60)

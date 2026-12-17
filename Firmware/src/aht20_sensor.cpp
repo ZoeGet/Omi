@@ -1,4 +1,5 @@
 #include "aht20_sensor.h"
+#include <cmath>
 
 namespace OmiPetSensor {
 namespace {
@@ -158,15 +159,28 @@ bool Aht20Sensor::finishMeasurement() {
     return fail(Aht20Error::OutOfRange);
   }
 
-  //  应用当前整机的经验补偿，修正 PCB 热影响 / Apply the current device-specific empirical offsets to compensate for PCB thermal influence
-  const float correctedHumidity = constrain(
-      humidity + kHumidityCalibrationOffsetPercent, 0.0F, 100.0F);
   const float correctedTemperature =
       temperature + kTemperatureCalibrationOffsetC;
+#if OMIPET_AHT20_ENCLOSURE
+  //  假设机内外水汽分压相近，按 Magnus 饱和水汽压比折算相对湿度 / Assuming similar vapor pressures, scale RH by the Magnus saturation pressure ratio
+  constexpr float kMagnusA = 17.62F;
+  constexpr float kMagnusB = 243.12F;
+  const float exponent = kMagnusA * kMagnusB * (temperature - correctedTemperature) /
+                         ((kMagnusB + temperature) * (kMagnusB + correctedTemperature));
+  const float ambientHumidity = humidity * std::exp(exponent);
+  const float correctedHumidity = constrain(ambientHumidity, 0.0F, 100.0F);
+#else
+  const float correctedHumidity = constrain(
+      humidity + kHumidityCalibrationOffsetPercent, 0.0F, 100.0F);
+#endif
 
   //  只在 CRC 和范围均通过后发布新数据 / Publish new data only after CRC and range checks pass
   measurement_.temperatureC = correctedTemperature;
   measurement_.humidityPercent = correctedHumidity;
+#if OMIPET_DIAGNOSTICS
+  measurement_.sensorTemperatureC = temperature;
+  measurement_.sensorHumidityPercent = humidity;
+#endif
   measurement_.rawTemperature = rawTemperature;
   measurement_.rawHumidity = rawHumidity;
   measurement_.status = frame[0];

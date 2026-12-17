@@ -11,6 +11,16 @@
 #error "OMIPET_AHT20_ASYNC must be 0 or 1"
 #endif
 
+#ifndef OMIPET_AHT20_NO_OFFSETS
+#define OMIPET_AHT20_NO_OFFSETS 0
+#endif
+#ifndef OMIPET_AHT20_ENCLOSURE
+#define OMIPET_AHT20_ENCLOSURE 0
+#endif
+#if OMIPET_AHT20_ENCLOSURE && OMIPET_AHT20_NO_OFFSETS
+#error "Choose either enclosure compensation or raw readings"
+#endif
+
 namespace OmiPetSensor {
 
 //  AHT20 默认 I2C 地址和项目硬件引脚 / AHT20 default I2C address and project hardware pins
@@ -18,9 +28,18 @@ constexpr uint8_t kAht20Address = 0x38;  //  AHT20 的 7-bit I2C 地址 / AHT20 
 constexpr uint8_t kAht20SdaPin = 39;  //  AHT20 I2C SDA 引脚 / AHT20 I2C SDA pin
 constexpr uint8_t kAht20SclPin = 38;  //  AHT20 I2C SCL 引脚 / AHT20 I2C SCL pin
 
+#if OMIPET_AHT20_ENCLOSURE
+//  当前装壳样机的稳态温差，湿度按温差换算 / Steady-state offset of this enclosure, with humidity derived from the temperature change
+constexpr float kTemperatureCalibrationOffsetC = -7.0F;
+#elif OMIPET_AHT20_NO_OFFSETS
+//  保留传感器内部校准和标准换算，取消整机偏移 / Keep factory calibration and unit conversion without device offsets
+constexpr float kTemperatureCalibrationOffsetC = 0.0F;
+constexpr float kHumidityCalibrationOffsetPercent = 0.0F;
+#else
 //  根据当前整机实测结果设置的现场补偿值，不是 AHT20 手册参数 / Field calibration offsets based on the current assembled device, not AHT20 datasheet values
 constexpr float kTemperatureCalibrationOffsetC = -4.0F;  //  温度现场补偿值，单位摄氏度 / Field temperature calibration offset in degrees Celsius
 constexpr float kHumidityCalibrationOffsetPercent = 9.0F;  //  湿度现场补偿值，单位百分比 / Field humidity calibration offset in percent
+#endif
 
 //  AHT20 驱动错误类型 / AHT20 driver error types
 enum class Aht20Error : uint8_t {
@@ -40,6 +59,11 @@ enum class Aht20Error : uint8_t {
 struct Aht20Measurement {
   float temperatureC = 0.0F;
   float humidityPercent = 0.0F;
+#if OMIPET_DIAGNOSTICS
+  //  同一帧的整机补偿前读数，仅供串口对照 / Pre-compensation readings from the same frame for serial diagnostics only
+  float sensorTemperatureC = 0.0F;
+  float sensorHumidityPercent = 0.0F;
+#endif
   uint32_t rawTemperature = 0;
   uint32_t rawHumidity = 0;
   uint8_t status = 0;
