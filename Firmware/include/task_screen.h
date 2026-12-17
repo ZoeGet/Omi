@@ -10,6 +10,9 @@ struct TaskCard {
   uint8_t pixels[320] = {};
 };
 struct TaskScreen {
+#if OMIPET_WEEKLY_QUOTA
+  int8_t weeklyRemaining = -1;  //  未知与额度已用尽分开 / Distinguish unknown from exhausted
+#endif
   bool available = false;
   uint8_t active = 0;
   bool hasLabels = false;

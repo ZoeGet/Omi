@@ -1,5 +1,6 @@
 #include "monitor_light_profiles.h"
 #include "led_arbitration.h"
+#include "led_controller.h"
 #include "Arduino.h"
 #include "nvs.h"
 #include "cJSON.h"
@@ -11,6 +12,15 @@
 using namespace OmiPetProtocol;
 FakeSerial Serial;
 uint32_t millis() { return 0; }
+static bool outputAvailable = true;
+bool OmiPetLed::readLightOutput(LightOutput& output) {
+  output.owner = "monitor";
+  output.source = "usb";
+  output.status = "waitingApproval";
+  output.reason = "timeout";
+  output.remainingSeconds = 0;
+  return outputAvailable;
+}
 namespace {
 std::vector<uint8_t> durable, pending;
 bool failOpen = false, failWrite = false, failCommit = false;
@@ -37,6 +47,8 @@ void open(ProtocolSession& session) {
   session.setMonitorProfileStore(&monitorProfiles);
   require(session.open(channel, 0, out, sizeof(out)) == SessionResult::Reply, "open");
   require(std::strstr(out, "monitorProfile"), "capability");
+  require(std::strstr(out, "\"lightOutput\":true"), "readback supported");
+  require(std::strstr(out, "\"weeklyQuota\":true"), "weekly quota supported");
   const auto hello = message(1, "hello", "{\"protocol\":1}");
   require(session.receive(hello.data(), hello.size(), 1, out, sizeof(out)) == SessionResult::Reply, "hello");
 }
@@ -49,6 +61,14 @@ void exchange(ProtocolSession& session, unsigned seq, const std::string& body, c
   require(actual && actual->valuestring && std::strcmp(actual->valuestring, code) == 0, out);
   const auto profile = cJSON_GetObjectItemCaseSensitive(result, "monitorProfile");
   require(profile && cJSON_GetObjectItemCaseSensitive(profile, "revision")->valuedouble == monitorProfiles.current().revision, "readback revision");
+  const auto output = cJSON_GetObjectItemCaseSensitive(result, "lightOutput");
+  if (std::strcmp(type, "heartbeat") != 0) require(!output, "no readback on command acknowledgement");
+  else if (!outputAvailable) require(cJSON_IsNull(output), "busy readback unavailable");
+  else {
+    require(cJSON_IsObject(output) && cJSON_GetArraySize(output) == 10, "complete output");
+    require(std::strstr(out, "\"reason\":\"timeout\"") && std::strstr(out, "\"source\":\"usb\"") &&
+            std::strstr(out, "\"remainingSeconds\":0"), "global output includes cutoff");
+  }
   cJSON_Delete(root);
 }
 }
@@ -110,6 +130,24 @@ int main() {
   exchange(usb, 12, config(2, 255, "rainbow"), "ok");
   require(std::strcmp(usb.view().mode, "monitor") == 0, "saving retains monitor");
   require(!usb.takeLocalSelection(), "profile never selects local output");
+  exchange(usb, 13, "{}", "ok", "heartbeat");
+  exchange(wifi, 3, "{}", "ok", "heartbeat");
+  outputAvailable = false;
+  exchange(wifi, 4, "{}", "ok", "heartbeat");
+  std::cout << "PASS light_readback_global_heartbeat_and_busy\n";
+  const std::string idle = "{\"revision\":2,\"validForMs\":0,\"sourceLiveness\":\"unverified\",\"overallStatus\":\"unknown\",\"sessions\":[]";
+  exchange(usb, 14, idle + ",\"weeklyRemaining\":101}", "invalid-weekly-quota", "snapshot");
+  exchange(usb, 15, idle + ",\"weeklyRemaining\":true}", "invalid-weekly-quota", "snapshot");
+  exchange(usb, 16, idle + ",\"weeklyRemaining\":0}", "ok", "snapshot");
+  require(usb.taskScreen() && !usb.taskScreen()->available && usb.taskScreen()->weeklyRemaining == 0, "zero without tasks");
+  exchange(wifi, 5, idle + ",\"weeklyRemaining\":100}", "ok", "snapshot");
+  require(wifi.taskScreen() && wifi.taskScreen()->weeklyRemaining == 100, "separate quota per session");
+  exchange(wifi, 6, "{\"revision\":3,\"validForMs\":0,\"sourceLiveness\":\"unverified\",\"overallStatus\":\"unknown\",\"sessions\":[]}", "ok", "snapshot");
+  require(!wifi.taskScreen(), "missing quota clears previous value");
+  exchange(usb, 17, "{}", "ok", "heartbeat");
+  usb.advance(5017);
+  require(!usb.taskScreen(), "heartbeat alone cannot preserve quota");
+  std::cout << "PASS weekly quota independent validity and negotiation\n";
   using namespace OmiPetLed;
   const LightArbitrationPolicy policy{LightFallback::Green, LightFallback::Green};
   usb.disconnect();

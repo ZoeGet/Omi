@@ -193,6 +193,55 @@ void taskCardSnapshot() {
   cJSON_Delete(request);
 }
 
+//  倒序发送全部槽位组合，确保旧版留下的空位不改变标题及状态顺序 / Send every slot combination in reverse order to verify stable title and status compaction
+void taskCardCompaction() {
+  ProtocolSession session(kBoot, kLimits);
+  char output[4097];
+  require(session.open(kChannel, 0, output, sizeof(output)) == SessionResult::Reply, "cards open");
+  require(session.receive(kHello, std::strlen(kHello), 1, output, sizeof(output)) == SessionResult::Reply, "cards hello");
+  unsigned seq = 1;
+  auto send = [&](unsigned mask, bool duplicate) {
+    std::string sessions, cards;
+    unsigned active = 0;
+    for (int slot = 3; slot >= 0; --slot) {
+      if (!(mask & (1U << slot))) continue;
+      const std::string id = "s" + std::to_string(slot + 1);
+      const std::string state = slot % 2 ? "working" : "waitingApproval";
+      if (active++) { sessions += ","; cards += ","; }
+      sessions += "{\"id\":\"" + id + "\",\"display\":\"" + state + "\",\"observed\":\"" + state + "\",\"host\":\"running\"}";
+      const std::string image = std::string(1, 'B' + slot) + std::string(426, 'A') + "=";
+      cards += "{\"id\":\"" + id + "\",\"slot\":" + std::to_string(duplicate ? 1 : slot) + ",\"bitmap\":\"" + image + "\"}";
+    }
+    const std::string overall = (mask & 5) ? "waitingApproval" : "working";
+    ++seq;
+    const std::string request = std::string(kHello).substr(0, std::string(kHello).find("\"seq\"")) +
+        "\"seq\":" + std::to_string(seq) + ",\"type\":\"snapshot\",\"body\":{\"revision\":" + std::to_string(seq) +
+        ",\"validForMs\":400,\"sourceLiveness\":\"unverified\",\"overallStatus\":\"" + overall +
+        "\",\"sessions\":[" + sessions + "],\"taskCards\":{\"active\":" + std::to_string(active) + ",\"cards\":[" + cards + "]}}}";
+    require(session.receive(request.data(), request.size(), seq, output, sizeof(output)) == SessionResult::Reply, "slots ack");
+    cJSON* reply = cJSON_Parse(output);
+    const bool ok = cJSON_IsTrue(field(field(reply, "body"), "ok"));
+    cJSON_Delete(reply);
+    require(ok == !duplicate, "validate original slots before compacting");
+    if (duplicate) return;
+    const auto* screen = session.taskScreen();
+    require(screen && screen->available && screen->active == active, "preserve active count");
+    unsigned index = 0;
+    for (unsigned slot = 0; slot < 4; ++slot) {
+      if (!(mask & (1U << slot))) continue;
+      const auto& card = screen->cards[index++];
+      require(card.used && card.pixels[0] == 4 * (slot + 1), "missing or misplaced title after task ends");
+      require(card.waiting == (slot % 2 == 0), "waiting state moved with wrong title");
+    }
+    for (; index < 4; ++index) require(!screen->cards[index].used, "old slot not cleared");
+  };
+  send(3, false);
+  send(2, false);
+  send(3, true);
+  require(session.taskScreen()->active == 1 && session.taskScreen()->cards[0].pixels[0] == 8, "invalid slots changed last screen");
+  for (unsigned mask = 1; mask < 16; ++mask) send(mask, false);
+}
+
 void vectors(const char* path) {
   std::ifstream source(path);
   require(source.good(), "fixture open");
@@ -241,6 +290,7 @@ void vectors(const char* path) {
 int main(int argc, char** argv) {
   try {
     taskCardSnapshot(); std::cout << "PASS task_card_snapshot_atomicity_expiry\n";
+    taskCardCompaction(); std::cout << "PASS compact_all_task_slot_combinations\n";
     outputAtomicity(); std::cout << "PASS session_output_atomicity\n";
     allocationFailures(); std::cout << "PASS session_allocation_failures\n";
     welcomeAndSnapshotAllocationFailures(); std::cout << "PASS session_welcome_snapshot_allocation_failures\n";

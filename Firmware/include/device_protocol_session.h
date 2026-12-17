@@ -60,6 +60,10 @@ class ProtocolSession {
   SessionView view() const;
   //  仅在快照及连接仍有效时返回任务，心跳不能延长标题有效期 / Return tasks only while snapshot and connection are valid; heartbeats cannot extend title validity
   const TaskScreen* taskScreen() const {
+#if OMIPET_WEEKLY_QUOTA
+    if (state_.monitor && state_.leaseActive && state_.screen.weeklyRemaining >= 0 &&
+        now_ - state_.snapshotStart < limits_.leaseMs) return &state_.screen;
+#endif
     return state_.leaseActive && now_ - state_.snapshotStart < state_.snapshotValidity ? &state_.screen : nullptr;
   }
   void setMonitorProfileStore(MonitorProfileStore* store) { profiles_ = store; }

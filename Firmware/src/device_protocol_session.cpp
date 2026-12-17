@@ -4,6 +4,9 @@
 #include "device_protocol_session.h"
 #include "monitor_light_profiles.h"
 #include "device_protocol_envelope.h"
+#if OMIPET_RAINBOW_TEST
+#include "led_controller.h"
+#endif
 #include "cJSON.h"
 #include <climits>
 #include <cmath>
@@ -13,6 +16,25 @@
 namespace OmiPetProtocol {
 namespace {
 const char* const kStatuses[] = {"waitingApproval", "working", "unknown", "idle", "offline"};
+const char* const kEffectNames[] = {"solid", "rainbow", "breathe", "sweep", "centerExpand", "off"};
+
+#if OMIPET_LIGHT_READBACK
+bool addLightOutput(cJSON* body) {
+  OmiPetLed::LightOutput light;
+  if (!OmiPetLed::readLightOutput(light)) return cJSON_AddNullToObject(body, "lightOutput") != nullptr;
+  cJSON* value = cJSON_AddObjectToObject(body, "lightOutput");
+  return value && cJSON_AddStringToObject(value, "owner", light.owner) &&
+         cJSON_AddStringToObject(value, "source", light.source) &&
+         cJSON_AddStringToObject(value, "status", light.status) &&
+         cJSON_AddStringToObject(value, "reason", light.reason) &&
+         cJSON_AddStringToObject(value, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
+         cJSON_AddNumberToObject(value, "red", light.red) &&
+         cJSON_AddNumberToObject(value, "green", light.green) &&
+         cJSON_AddNumberToObject(value, "blue", light.blue) &&
+         cJSON_AddNumberToObject(value, "brightness", light.brightness) &&
+         cJSON_AddNumberToObject(value, "remainingSeconds", light.remainingSeconds);
+}
+#endif
 const char* const kHosts[] = {"running", "exited", "identityMismatch", "unknown", "unverified"};
 
 const cJSON* field(const cJSON* object, const char* name) {
@@ -169,11 +191,14 @@ const char* taskCards(const cJSON* body, TaskScreen& screen) {
       !cJSON_IsArray(cards) || cJSON_GetArraySize(cards) != static_cast<int>(actual > 4 ? 4 : actual)) return "invalid-task-cards";
   if (hasLabels && !decodeRaster(field(value, "labels"), screen.labels, 256)) return "invalid-task-labels";
   screen.hasLabels = hasLabels;
+  //  旧桌面端可能留下空位，先按原槽位校验，再按显示顺序解码 / Validate original slots before decoding in display order, skipping gaps left by older clients
+  const cJSON* bySlot[4] = {};
+  bool waiting[4] = {};
   for (const cJSON* card = cards->child; card; card = card->next) {
     const char* const cardNames[] = {"slot", "id", "bitmap"};
     uint32_t slot = 0;
     if (!fields(card, cardNames, 3) || !unsignedNumber(field(card, "slot"), 0, slot) || slot >= 4 ||
-        screen.cards[slot].used || !alias(field(card, "id"))) return "invalid-task-card";
+        bySlot[slot] || !alias(field(card, "id"))) return "invalid-task-card";
     for (const cJSON* prior = cards->child; prior != card; prior = prior->next) {
       if (equalText(field(prior, "id"), field(card, "id")->valuestring)) return "invalid-task-card";
     }
@@ -182,9 +207,16 @@ const char* taskCards(const cJSON* body, TaskScreen& screen) {
       if (equalText(field(s, "id"), field(card, "id")->valuestring)) match = s;
     }
     if (!match || (!equalText(field(match, "display"), "working") && !equalText(field(match, "display"), "waitingApproval"))) return "invalid-task-card";
-    if (!decodeRaster(field(card, "bitmap"), screen.cards[slot].pixels, 320)) return "invalid-task-bitmap";
-    screen.cards[slot].used = true;
-    screen.cards[slot].waiting = equalText(field(match, "display"), "waitingApproval");
+    bySlot[slot] = card;
+    waiting[slot] = equalText(field(match, "display"), "waitingApproval");
+  }
+  unsigned next = 0;
+  for (unsigned slot = 0; slot < 4; ++slot) {
+    if (!bySlot[slot]) continue;
+    auto& target = screen.cards[next++];
+    if (!decodeRaster(field(bySlot[slot], "bitmap"), target.pixels, sizeof(target.pixels))) return "invalid-task-bitmap";
+    target.used = true;
+    target.waiting = waiting[slot];
   }
   screen.available = true;
   screen.active = static_cast<uint8_t>(active);
@@ -196,7 +228,16 @@ const char* snapshot(const cJSON* body, std::size_t maxSessions, uint32_t& revis
   const char* const names[] = {"revision", "validForMs", "sourceLiveness", "overallStatus", "sessions"};
   const bool challenge = field(body, "challengeSeq") != nullptr;
   const bool hasCards = field(body, "taskCards") != nullptr;
-  bool validFields = cJSON_IsObject(body) && cJSON_GetArraySize(body) == (challenge ? 6 : 5) + (hasCards ? 1 : 0);
+  int expectedFields = (challenge ? 6 : 5) + (hasCards ? 1 : 0);
+#if OMIPET_WEEKLY_QUOTA
+  const cJSON* weekly = field(body, "weeklyRemaining");
+  uint32_t percent = 0;
+  if (weekly) {
+    if (!unsignedNumber(weekly, 0, percent) || percent > 100) return "invalid-weekly-quota";
+    ++expectedFields;
+  }
+#endif
+  bool validFields = cJSON_IsObject(body) && cJSON_GetArraySize(body) == expectedFields;
   for (const char* name : names) validFields = validFields && field(body, name);
   if (!validFields ||
       !equalText(field(body, "sourceLiveness"), "unverified")) return "invalid-source-state";
@@ -227,7 +268,11 @@ const char* snapshot(const cJSON* body, std::size_t maxSessions, uint32_t& revis
   }
   display = kStatuses[best == 5 ? 2 : best];
   if (!equalText(field(body, "overallStatus"), display)) return "inconsistent-overall-state";
-  return taskCards(body, screen);
+  const char* issue = taskCards(body, screen);
+#if OMIPET_WEEKLY_QUOTA
+  if (!issue && weekly) screen.weeklyRemaining = static_cast<int8_t>(percent);
+#endif
+  return issue;
 }
 
 cJSON* envelope(const char* boot, const char* channel, const char* session, uint32_t seq, const char* type) {
@@ -267,6 +312,14 @@ ProtocolSession::~ProtocolSession() { cJSON_Delete(lastRequest_); }
 bool ProtocolSession::advance(uint64_t nowMs) {
   if (nowMs < now_) return false;
   now_ = nowMs;
+#if OMIPET_WEEKLY_QUOTA
+  //  额度允许在无任务时显示，但不能延长标题有效期 / Quota may outlive task data without retaining expired titles
+  if (state_.screen.available && now_ - state_.snapshotStart >= state_.snapshotValidity) {
+    const int8_t remaining = state_.screen.weeklyRemaining;
+    state_.screen = TaskScreen{};
+    state_.screen.weeklyRemaining = remaining;
+  }
+#endif
   if (state_.leaseActive && now_ - state_.leaseStart >= limits_.leaseMs) {
     state_.leaseActive = false;
     state_.monitor = false;
@@ -312,6 +365,15 @@ SessionResult ProtocolSession::open(const char* channel, uint64_t nowMs, char* o
   bool ok = operations && cJSON_AddNumberToObject(body, "maxJsonBytes", limits_.maxJsonBytes) &&
             cJSON_AddNumberToObject(body, "maxSessions", limits_.maxSessions) &&
             cJSON_AddNumberToObject(body, "leaseMs", limits_.leaseMs);
+#if OMIPET_RAINBOW_TEST
+  if (ok) ok = cJSON_AddNumberToObject(body, "brightnessLimit", OmiPetLed::kPcb1BrightnessLimit) != nullptr;
+#endif
+#if OMIPET_LIGHT_READBACK
+  if (ok) ok = cJSON_AddBoolToObject(body, "lightOutput", true) != nullptr;
+#endif
+#if OMIPET_WEEKLY_QUOTA
+  if (ok) ok = cJSON_AddBoolToObject(body, "weeklyQuota", true) != nullptr;
+#endif
 #if OMIPET_PROTOCOL_FRESHNESS_CHALLENGE
   if (ok) ok = cJSON_AddBoolToObject(body, "freshnessChallenge", true) != nullptr;
 #endif
@@ -377,16 +439,21 @@ SessionResult ProtocolSession::writeAck(const cJSON* request, const State& state
 #else
   (void)monitorSelected;
 #endif
+#if OMIPET_LIGHT_READBACK
+  if (ok && equalText(field(request, "type"), "heartbeat") && !addLightOutput(body)) {
+    cJSON_Delete(root);
+    return SessionResult::OutOfMemory;
+  }
+#endif
   if (profiles_) {
     const auto& value = profiles ? *profiles : profiles_->current();
     cJSON* config = cJSON_AddObjectToObject(body, "monitorProfile");
     cJSON* lights = config ? cJSON_AddObjectToObject(config, "profiles") : nullptr;
     bool complete = lights && cJSON_AddNumberToObject(config, "revision", value.revision);
-    const char* const effectNames[] = {"solid", "rainbow", "breathe", "sweep", "centerExpand", "off"};
     for (unsigned i = 0; complete && i < kMonitorStateCount; ++i) {
       const auto& light = value.lights[i];
       cJSON* entry = cJSON_AddObjectToObject(lights, kMonitorStates[i]);
-      complete = entry && cJSON_AddStringToObject(entry, "effect", effectNames[static_cast<unsigned>(light.effect)]) &&
+      complete = entry && cJSON_AddStringToObject(entry, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
         cJSON_AddNumberToObject(entry, "red", light.red) && cJSON_AddNumberToObject(entry, "green", light.green) &&
         cJSON_AddNumberToObject(entry, "blue", light.blue) && cJSON_AddNumberToObject(entry, "brightness", light.brightness);
     }
@@ -464,6 +531,13 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
         }
 #endif
         next.revision = revision;
+#if OMIPET_WEEKLY_QUOTA
+        if (!validity) {
+          const int8_t remaining = nextScreen.weeklyRemaining;
+          nextScreen = TaskScreen{};
+          nextScreen.weeklyRemaining = remaining;
+        }
+#endif
         next.screen = nextScreen;
         next.snapshotStart = now_;
         next.snapshotValidity = validity;
