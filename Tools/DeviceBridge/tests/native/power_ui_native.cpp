@@ -89,11 +89,23 @@ int main() {
   setTaskScreen(true, true, &tasks);
   for (unsigned i = 0; i < 12; ++i) update();
   const auto unknown = frame();
+  for (int start = 126; start < 224; start += 14) {
+    unsigned ink = 0;
+    for (int y = 4; y < 23; ++y)
+      for (int x = start; x < start + 14; ++x) ink += unknown[y * 428 + x] != background;
+    assert(ink > 0);
+  }
+  setNetworkStatus(false, true, nullptr);
+  checkPartial(unknown, 272, 317);
+  const auto provisioning = frame();
+  setNetworkStatus(true, false, nullptr);
+  checkPartial(provisioning, 272, 317);
+  assert(frame() == unknown);
   for (int value : {100, 77, 0, -1}) {
     const auto old = frame();
     tasks.weeklyRemaining = value;
     setTaskScreen(true, true, &tasks);
-    checkPartial(old, 167, 245);
+    checkPartial(old, 227, 265);
     checkBolt(336);
   }
   assert(frame() == unknown);
@@ -103,7 +115,7 @@ int main() {
   setTaskScreen(false, false, &tasks);
   for (unsigned i = 0; i < 12; ++i) update();
   for (int y = 4; y < 23; ++y)
-    for (int x = 167; x < 245; ++x) assert(lcd.pixels[y * 428 + x] == unknown[y * 428 + x]);
+    for (int x = 126; x < 265; ++x) assert(lcd.pixels[y * 428 + x] == unknown[y * 428 + x]);
   std::puts("PASS weekly quota on four-card page, zero, full, unknown and disconnect");
 #endif
   togglePage();

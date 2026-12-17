@@ -185,22 +185,37 @@ const char* voiceLabel() {
 }
 #endif
 
+//  顶栏绘制与局部刷新共用坐标 / Shared positions for header drawing and partial updates
+constexpr int kQuotaValueX = 227;
+struct HeaderLayout { int labelX, networkRight; };
+
+HeaderLayout headerLayout(Page current) {
+#if OMIPET_WEEKLY_QUOTA
+  if (current == Page::Tasks) return {20, 316};
+#else
+  (void)current;
+#endif
+  return {57, 294};
+}
+
 void header(Page current) {
   rect(11, 10, 6, 6, kAccent, 3);
-  text("Omi", 23, 18, 14);
+  const auto layout = headerLayout(current);
+  if (layout.labelX == 57) text("Omi", 23, 18, 14);
   char label[48] = {};
   if (current == Page::Tasks) {
-    std::snprintf(label, sizeof(label), "Codex  %u %s", gTasks.active, "活动");
+    std::snprintf(label, sizeof(label), "Codex %u 活动", unsigned(gTasks.active));
 #if OMIPET_WEEKLY_QUOTA
-    char weekly[24] = "周余 --%";
+    char weekly[8] = "--%";
     if (gTasks.weeklyRemaining >= 0)
-      std::snprintf(weekly, sizeof(weekly), "周余 %u%%", unsigned(gTasks.weeklyRemaining));
-    text(weekly, 169, 19, 14, gTasks.weeklyRemaining >= 0 ? kText : kMuted);
+      std::snprintf(weekly, sizeof(weekly), "%u%%", unsigned(gTasks.weeklyRemaining));
+    text("每周限额·剩余", 126, 19, 14, kMuted);
+    text(weekly, kQuotaValueX, 19, 14, gTasks.weeklyRemaining >= 0 ? kText : kMuted);
 #endif
   } else {
     std::snprintf(label, sizeof(label), "%s", current == Page::Pairing ? "设备配对" : current == Page::Listening ? "离线语音" : "桌面伙伴");
   }
-  text(label, 57, 19, 14, kMuted);
+  text(label, layout.labelX, 19, 14, kMuted);
 #if OMIPET_POWER_UI
   if (gState.batteryValid) std::snprintf(label, sizeof(label), "%u%%", unsigned(gState.battery));
   const char* percent = gState.batteryValid ? label : "--%";
@@ -223,7 +238,7 @@ void header(Page current) {
   text(label, 306, 19, 14, kAccent);
 #endif
   const char* network = gState.network ? "已连接" : gState.provisioning ? "配网中" : "离线";
-  text(network, 294 - textWidth(network, 14), 19, 14, gState.network ? kAccent : kMuted);
+  text(network, layout.networkRight - textWidth(network, 14), 19, 14, gState.network ? kAccent : kMuted);
 #if !OMIPET_PCB1
   rect(299, 8, 1, 12, kLine);
   const char* voice = voiceLabel();
@@ -398,7 +413,7 @@ void refresh() {
   }
   else {
     if (gState.network != gRendered.network || gState.provisioning != gRendered.provisioning)
-      flush(250, 4, 45, 19);
+      flush(headerLayout(current).networkRight - 44, 4, 45, 19);
 #if OMIPET_POWER_UI
     //  电量位数变化会移动闪电，一次刷新覆盖新旧位置 / Redraw both bolt positions when the digit count changes
     if (gState.externalPower != gRendered.externalPower || gState.battery != gRendered.battery ||
@@ -415,11 +430,14 @@ void refresh() {
 #if !OMIPET_PCB1
     if (changed(gState.voice, gRendered.voice)) flush(305, 4, 70, 19);
 #endif
-    if (current == Page::Tasks && gTasks.active != gRenderedTasks.active) flush(55, 4, 190, 19);
+    if (current == Page::Tasks) {
+      if (gTasks.active != gRenderedTasks.active)
+        flush(headerLayout(current).labelX, 4, 105, 19);
 #if OMIPET_WEEKLY_QUOTA
-    else if (current == Page::Tasks && gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining)
-      flush(167, 4, 78, 19);
+      if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining)
+        flush(kQuotaValueX, 4, 38, 19);
 #endif
+    }
     if (current == Page::Dashboard) {
       if (gState.timeValid != gRendered.timeValid) flush(96, 44, 158, 49);
       else if (changed(gState.clock, gRendered.clock)) {

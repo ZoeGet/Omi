@@ -15,4 +15,4 @@ python Firmware/scripts/generate_ui_font.py <本地字体路径>
 python Firmware/scripts/generate_ui_font.py <本地字体路径> --check
 ```
 
-生成器先核对源字体的 SHA256。`LABELS` 包含“周余”“短按取消”等固定文案，`SIZES` 定义各字号的字符集。修改文案后，请同步更新字符集并重新生成头文件。
+生成器先核对源字体的 SHA256。`LABELS` 包含“每周限额·剩余”“短按取消”等固定文案，`SIZES` 定义各字号的字符集。修改文案后，请同步更新字符集并重新生成头文件。
