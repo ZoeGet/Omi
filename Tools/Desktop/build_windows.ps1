@@ -1,5 +1,24 @@
-param([string]$Python = "python", [string]$MbedTlsSource = "")
+param([string]$Python = "python", [string]$MbedTlsSource = "", [string]$OutputRoot = "")
 $ErrorActionPreference = "Stop"
+$version = (Get-Content -LiteralPath "$PSScriptRoot/package.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Invalid package version" }
+$tauri = Get-Content -LiteralPath "$PSScriptRoot/src-tauri/tauri.conf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$lockVersions = & node -p "const lock = require(process.argv[1]); [lock.version, lock.packages[''].version].join(' ')" "$PSScriptRoot/package-lock.json"
+if ($LASTEXITCODE -ne 0 -or $lockVersions -cne "$version $version") { throw "Package lock version mismatch" }
+$cargo = Get-Content -LiteralPath "$PSScriptRoot/src-tauri/Cargo.toml" -Raw -Encoding UTF8
+if ($tauri.version -cne $version -or
+    $cargo -cnotmatch ('(?m)^version = "' + [regex]::Escape($version) + '"\r?$')) {
+    throw "Desktop version mismatch"
+}
+if (-not $OutputRoot) { $OutputRoot = Join-Path $PSScriptRoot "release/$version" }
+$OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+$releaseDirectory = Join-Path $OutputRoot "Omi"
+$archive = Join-Path $OutputRoot "Omi-Windows-$version.zip"
+$notes = "RELEASE_NOTES_V$version.md"
+if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $notes) -PathType Leaf)) { throw "Missing $notes" }
+if ((Test-Path -LiteralPath $releaseDirectory) -or (Test-Path -LiteralPath $archive)) {
+    throw "Package already exists. Use -OutputRoot with a fresh directory."
+}
 $toolsDirectory = Split-Path -Parent $PSScriptRoot
 $buildDirectory = Join-Path $PSScriptRoot "build"
 $helperDirectory = Join-Path $buildDirectory "helper/omi-device"
@@ -18,15 +37,12 @@ Push-Location $PSScriptRoot
 try {
     & npm.cmd run tauri -- build --no-bundle
     if ($LASTEXITCODE -ne 0) { throw "Tauri build failed" }
-    $releaseDirectory = Join-Path $PSScriptRoot "release/Omi"
-    New-Item -ItemType Directory -Path $releaseDirectory -Force | Out-Null
+    New-Item -ItemType Directory -Path $releaseDirectory | Out-Null
     Copy-Item -LiteralPath $helperDirectory -Destination $releaseDirectory -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/target/release/omipet-ui-pilot.exe") `
         -Destination (Join-Path $releaseDirectory "Omi.exe") -Force
-    $legacyExecutable = Join-Path $releaseDirectory "OmiPet.exe"
-    if (Test-Path -LiteralPath $legacyExecutable) { Remove-Item -LiteralPath $legacyExecutable -Force }
     Copy-Item -LiteralPath $helperDirectory -Destination (Join-Path $PSScriptRoot "src-tauri/target/release") -Recurse -Force
-    foreach ($name in @("QUICK_START.md", "README.md", "RELEASE_NOTES_V1.0.1.md", "RELEASE_NOTES_V1.0.md", "THIRD_PARTY_NOTICES.md")) {
+    foreach ($name in @($notes, "QUICK_START.md", "README.md", "RELEASE_NOTES_V1.0.1.md", "RELEASE_NOTES_V1.0.md", "THIRD_PARTY_NOTICES.md")) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $releaseDirectory -Force
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/icons/README.md") -Destination (Join-Path $releaseDirectory "APP_ICON_SOURCE.md") -Force
@@ -44,7 +60,8 @@ try {
     ) | Set-Content -LiteralPath (Join-Path $releaseDirectory "SOURCE_VERSION.txt") -Encoding UTF8
     & $Python (Join-Path $PSScriptRoot "collect_licenses.py") --output $releaseDirectory
     if ($LASTEXITCODE -ne 0) { throw "Dependency license collection failed" }
-    Compress-Archive -LiteralPath $releaseDirectory -DestinationPath (Join-Path $PSScriptRoot "release/Omi-Windows-1.0.1.zip") -Force
+    Compress-Archive -LiteralPath $releaseDirectory -DestinationPath $archive
+    Get-FileHash -LiteralPath $archive -Algorithm SHA256
     Write-Output $releaseDirectory
 } finally {
     Pop-Location
