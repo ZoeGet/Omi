@@ -365,6 +365,11 @@ SessionResult ProtocolSession::open(const char* channel, uint64_t nowMs, char* o
   bool ok = operations && cJSON_AddNumberToObject(body, "maxJsonBytes", limits_.maxJsonBytes) &&
             cJSON_AddNumberToObject(body, "maxSessions", limits_.maxSessions) &&
             cJSON_AddNumberToObject(body, "leaseMs", limits_.leaseMs);
+#if OMIPET_PCB1_DAILY
+  //  USB 和无线握手共用同一份固件信息 / USB and wireless handshakes share the firmware identity
+  if (ok) ok = cJSON_AddStringToObject(body, "firmware", OMIPET_FIRMWARE_NAME) &&
+               cJSON_AddStringToObject(body, "firmwareVersion", OMIPET_FIRMWARE_VERSION);
+#endif
 #if OMIPET_RAINBOW_TEST
   if (ok) ok = cJSON_AddNumberToObject(body, "brightnessLimit", OmiPetLed::kPcb1BrightnessLimit) != nullptr;
 #endif

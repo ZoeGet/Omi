@@ -157,14 +157,21 @@ def main():
              "-o", path(output / "desktop_control_native")])
         desktop_result = run([path(output / "desktop_control_native")])
         monitor_policy_flags = desktop_flags + ["-DOMIPET_MONITOR_LIGHTS=1", "-DOMIPET_MONITOR_GREEN_OFF=1"]
-        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
-             "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
-             "-I" + path(native), "-I" + path(native / "mock_idf"), "-I" + path(includes), "-I" + path(cjson),
-             path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/monitor_light_profiles.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
-             "-o", path(output / "monitor_profiles_native")])
-        profiles_result = run([path(output / "monitor_profiles_native")])
+        profile_results = []
+        for debug in (0, 1):
+            executable = path(output / f"monitor_profiles_native_{debug}")
+            run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
+                 "-DOMIPET_PCB1_DAILY=1", '-DOMIPET_FIRMWARE_VERSION="0.1.0"',
+                 f"-DOMIPET_DIAGNOSTICS={debug}", f"-DOMIPET_LED_TEST_TIMER={debug}",
+                 "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
+                 "-I" + path(native), "-I" + path(native / "mock_idf"), "-I" + path(includes), "-I" + path(cjson),
+                 path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/monitor_light_profiles.cpp"),
+                 path(repository / "Firmware/src/device_protocol_envelope.cpp"),
+                 path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+                 "-o", executable])
+            profile_results.append(run([executable]).stdout)
+
+        profiles_output = "".join(profile_results)
         run(check + monitor_policy_flags, source='#include "protocol_experiment_config.h"\n')
         run(check + desktop_flags + ["-DOMIPET_MONITOR_GREEN_OFF=1"], source='#include "protocol_experiment_config.h"\n', success=False)
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
@@ -182,12 +189,17 @@ def main():
              path(repository / "Firmware/src/led_controller.cpp"),
              "-o", path(output / "led_effect_native")])
         effect_result = run([path(output / "led_effect_native")])
-        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-O1", *sanitizer,
-             "-DOMIPET_PCB1=1", "-DOMIPET_PCB1_DAILY=1", "-DOMIPET_LED_TEST_TIMER=1",
-             "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
-             "-I" + path(native), "-I" + path(includes), path(native / "led_cutoff_native.cpp"),
-             path(repository / "Firmware/src/led_controller.cpp"), "-o", path(output / "led_cutoff_native")])
-        cutoff_result = run([path(output / "led_cutoff_native")])
+        cutoff_results = []
+        for timer in (0, 1):
+            executable = path(output / f"led_cutoff_native_{timer}")
+            run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-O1", *sanitizer,
+                 "-DOMIPET_PCB1=1", "-DOMIPET_PCB1_DAILY=1", f"-DOMIPET_LED_TEST_TIMER={timer}",
+                 "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
+                 "-I" + path(native), "-I" + path(includes), path(native / "led_cutoff_native.cpp"),
+                 path(repository / "Firmware/src/led_controller.cpp"), "-o", executable])
+            cutoff_results.append(run([executable]).stdout)
+        cutoff_output = "".join(cutoff_results)
+
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(includes), path(native / "pairing_window_native.cpp"),
              "-o", path(output / "pairing_window_native")])
@@ -235,11 +247,11 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(transport_result.stdout, end="")
         print(challenge_result.stdout, end="")
         print(desktop_result.stdout, end="")
-        print(profiles_result.stdout, end="")
+        print(profiles_output, end="")
         print(monitor_policy_result.stdout, end="")
         print(arbiter_result.stdout, end="")
         print(effect_result.stdout, end="")
-        print(cutoff_result.stdout, end="")
+        print(cutoff_output, end="")
         print(audio_result.stdout, end="")
         print(task_ui_result.stdout, end="")
         print(power_result.stdout, end="")
@@ -254,11 +266,11 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
                       transportTests=[line[5:] for line in transport_result.stdout.splitlines() if line.startswith("PASS ")],
                       challengeTests=[line[5:] for line in challenge_result.stdout.splitlines() if line.startswith("PASS ")],
                       desktopTests=[line[5:] for line in desktop_result.stdout.splitlines() if line.startswith("PASS ")],
-                      monitorProfileTests=[line[5:] for line in profiles_result.stdout.splitlines() if line.startswith("PASS ")],
+                      monitorProfileTests=[line[5:] for line in profiles_output.splitlines() if line.startswith("PASS ")],
                       monitorPolicyTests=[line[5:] for line in monitor_policy_result.stdout.splitlines() if line.startswith("PASS ")],
                       arbiterTests=[line[5:] for line in arbiter_result.stdout.splitlines() if line.startswith("PASS ")],
                       effectTests=[line[5:] for line in effect_result.stdout.splitlines() if line.startswith("PASS ")],
-                      cutoffTests=[line[5:] for line in cutoff_result.stdout.splitlines() if line.startswith("PASS ")],
+                      cutoffTests=[line[5:] for line in cutoff_output.splitlines() if line.startswith("PASS ")],
                       audioBudgetTests=[line[5:] for line in audio_result.stdout.splitlines() if line.startswith("PASS ")],
                       taskUiTests=[line[5:] for line in task_ui_result.stdout.splitlines() if line.startswith("PASS ")],
                       powerProbeTests=[line[5:] for line in power_result.stdout.splitlines() if line.startswith("PASS ")],

@@ -1,6 +1,8 @@
 #include "led_controller.h"
 #include <driver/rmt.h>
+#if OMIPET_LED_TEST_TIMER
 #include <freertos/semphr.h>
+#endif
 
 #include <algorithm>
 #include <cassert>
@@ -12,9 +14,12 @@ FakeSerial Serial;
 static uint32_t nowMs = 100;
 uint32_t millis() { return nowMs; }
 static int peak = -1;
+static bool failWrite = false;
+#if OMIPET_LED_TEST_TIMER
 static void (*worker)(void*) = nullptr;
 static bool failStart = false;
 static bool waiting = false;
+#endif
 
 //  解码实际输出，缓存可能仍包含超时前的颜色 / Decode the output because the buffer can retain pre-timeout colors
 int rmt_write_items(int, const rmt_item32_t* frame, int count, bool) {
@@ -32,9 +37,10 @@ int rmt_write_items(int, const rmt_item32_t* frame, int count, bool) {
     peak = std::max(peak, byte);
   }
   assert(peak <= 16);
-  return ESP_OK;
+  return failWrite ? -1 : ESP_OK;
 }
 
+#if OMIPET_LED_TEST_TIMER
 int xTaskCreate(void (*task)(void*), const char*, int, void*, int, void*) {
   worker = task;
   return failStart ? 0 : pdPASS;
@@ -72,13 +78,16 @@ static void checkEffect(EffectController& effect, EffectMode mode, int red, int 
   assert(peak == 0);
 }
 
+#endif
+
 int main() {
   strip.begin(255);
   effects.begin();
   assert(peak == 0 && strip.brightness() == 16);
-  assert(Serial.output.find("limit_ms=600000") != std::string::npos);
   int32_t remaining = 0;
   assert(readLightTimer(remaining) && remaining == -1);
+#if OMIPET_LED_TEST_TIMER
+  assert(Serial.output.find("limit_ms=600000") != std::string::npos);
   auto lock = xSemaphoreCreateMutex();
   xSemaphoreTake(lock, portMAX_DELAY);
   assert(!readLightTimer(remaining));
@@ -156,4 +165,41 @@ int main() {
   assert(peak == 0 && Serial.output.find("timer=failed") != std::string::npos);
   assert(!readLightTimer(remaining));
   std::puts("PASS led_timer_failure_disables_output");
+#else
+  assert(Serial.output.find("timer=disabled") != std::string::npos);
+  effects.setSolid(255, 0, 0);
+  nowMs += 600000;
+  effects.refresh();
+  assert(peak == 16 && readLightTimer(remaining) && remaining == -1);
+  effects.setRainbow();
+  for (unsigned i = 0; i < 51000; ++i) {
+    nowMs += 12;
+    effects.update();
+    assert(peak > 0);
+  }
+  assert(readLightTimer(remaining) && remaining == -1);
+  std::puts("PASS led_local_solid_and_rainbow_continue_past_ten_minutes");
+
+  EffectController monitor(strip);
+  monitor.begin();
+  monitor.setCenterExpand(255, 0, 0);
+  nowMs += 600001;
+  monitor.update();
+  LightOutput output;
+  monitor.readEffect(output);
+  assert(output.effect == EffectMode::CenterExpand && output.brightness == 16);
+  assert(readLightTimer(remaining) && remaining == -1);
+  monitor.setOff();
+  assert(peak == 0);
+  effects.setSolid(255, 0, 0);
+  assert(peak == 16);
+  strip.clear();
+  assert(peak == 0 && readLightTimer(remaining) && remaining == -1);
+  std::puts("PASS led_monitor_continues_with_manual_and_disconnect_off");
+
+  failWrite = true;
+  effects.setSolid(255, 0, 0);
+  assert(!readLightTimer(remaining));
+  std::puts("PASS led_untimed_rmt_failure_invalidates_readback");
+#endif
 }

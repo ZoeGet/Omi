@@ -239,6 +239,8 @@ void Strip::begin(uint8_t brightness) {
   beginLedRmt();
 #if OMIPET_LED_TEST_TIMER
   beginTimedTest();
+#elif OMIPET_PCB1_DAILY
+  Serial.println("[LED] timer=disabled");
 #endif
 #endif
   setBrightness(brightness);
@@ -456,6 +458,7 @@ EffectMode EffectController::mode() const { return mode_; }
 
 #if OMIPET_LIGHT_READBACK
 bool readLightTimer(int32_t& remainingSeconds) {
+#if OMIPET_LED_TEST_TIMER
   //  不等待发帧、不触发或重置截止时间 / Never wait on transmission, trigger the cutoff or reset the deadline
   if (!gTestMutex || xSemaphoreTake(gTestMutex, 0) != pdTRUE) return false;
   const bool ready = gLedRmtReady;
@@ -467,6 +470,11 @@ bool readLightTimer(int32_t& remainingSeconds) {
   remainingSeconds = expired ? 0 : -1;
   if (active) remainingSeconds = (kTestDurationMs - elapsed + 999U) / 1000U;
   return true;
+#else
+  //  正式版不运行定时任务，仍须确认 RMT 可用 / Production has no timer task but still requires a working RMT output
+  remainingSeconds = -1;
+  return gLedRmtReady;
+#endif
 }
 
 void EffectController::readEffect(LightOutput& output) const {

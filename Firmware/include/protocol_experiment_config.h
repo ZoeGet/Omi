@@ -1,5 +1,16 @@
 #pragma once
 
+#if OMIPET_PCB1_DAILY
+#if OMIPET_DIAGNOSTICS
+#define OMIPET_FIRMWARE_NAME "omi-debug"
+#else
+#define OMIPET_FIRMWARE_NAME "omi"
+#endif
+#if OMIPET_DIAGNOSTICS != OMIPET_LED_TEST_TIMER
+#error "PCB_1 daily builds require the LED timer only for omi-debug"
+#endif
+#endif
+
 //  实验入口默认关闭，不修改已验证的串口行为 / Keep the experiment disabled by default and preserve verified serial behavior
 #ifndef OMIPET_PROTOCOL_EXPERIMENT
 #define OMIPET_PROTOCOL_EXPERIMENT 0

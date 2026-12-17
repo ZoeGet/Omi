@@ -17,8 +17,8 @@ bool OmiPetLed::readLightOutput(LightOutput& output) {
   output.owner = "monitor";
   output.source = "usb";
   output.status = "waitingApproval";
-  output.reason = "timeout";
-  output.remainingSeconds = 0;
+  output.reason = OMIPET_LED_TEST_TIMER ? "timeout" : "profile";
+  output.remainingSeconds = OMIPET_LED_TEST_TIMER ? 0 : -1;
   return outputAvailable;
 }
 namespace {
@@ -47,6 +47,8 @@ void open(ProtocolSession& session) {
   session.setMonitorProfileStore(&monitorProfiles);
   require(session.open(channel, 0, out, sizeof(out)) == SessionResult::Reply, "open");
   require(std::strstr(out, "monitorProfile"), "capability");
+  const char* firmware = OMIPET_DIAGNOSTICS ? "\"firmware\":\"omi-debug\"" : "\"firmware\":\"omi\"";
+  require(std::strstr(out, firmware) && std::strstr(out, "\"firmwareVersion\":\"0.1.0\""), "firmware identity");
   require(std::strstr(out, "\"lightOutput\":true"), "readback supported");
   require(std::strstr(out, "\"weeklyQuota\":true"), "weekly quota supported");
   const auto hello = message(1, "hello", "{\"protocol\":1}");
@@ -66,8 +68,10 @@ void exchange(ProtocolSession& session, unsigned seq, const std::string& body, c
   else if (!outputAvailable) require(cJSON_IsNull(output), "busy readback unavailable");
   else {
     require(cJSON_IsObject(output) && cJSON_GetArraySize(output) == 10, "complete output");
-    require(std::strstr(out, "\"reason\":\"timeout\"") && std::strstr(out, "\"source\":\"usb\"") &&
-            std::strstr(out, "\"remainingSeconds\":0"), "global output includes cutoff");
+    const char* reason = OMIPET_LED_TEST_TIMER ? "\"reason\":\"timeout\"" : "\"reason\":\"profile\"";
+    const char* remaining = OMIPET_LED_TEST_TIMER ? "\"remainingSeconds\":0" : "\"remainingSeconds\":-1";
+    require(std::strstr(out, reason) && std::strstr(out, "\"source\":\"usb\"") &&
+            std::strstr(out, remaining), "global output matches timer policy");
   }
   cJSON_Delete(root);
 }

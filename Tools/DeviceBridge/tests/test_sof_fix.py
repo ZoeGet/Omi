@@ -11,7 +11,7 @@ from usb_sof_fix import EXPECTED_SHA256, OLD_BLOCK, NEW_BLOCK, patch_source, tic
 
 
 class Pcb1ConfigurationTests(unittest.TestCase):
-    def test_only_production_and_serial_diagnostics(self):
+    def test_only_debug_enables_serial_diagnostics_and_led_timer(self):
         config = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
         config.read(Path(__file__).resolve().parents[3] / "Firmware/platformio.ini", encoding="utf-8")
         self.assertEqual(config["platformio"]["default_envs"], "omi")
@@ -21,10 +21,11 @@ class Pcb1ConfigurationTests(unittest.TestCase):
         self.assertEqual(set(debug), {"extends", "build_flags"})
         self.assertEqual(debug["extends"], "env:omi")
         self.assertEqual(debug["build_flags"].split(),
-                         ["${env:omi.build_flags}", "-DOMIPET_DIAGNOSTICS=1"])
+                         ["${env:omi.build_flags}", "-DOMIPET_DIAGNOSTICS=1", "-DOMIPET_LED_TEST_TIMER=1"])
         for section in (config["env"], production):
             self.assertNotIn("extra_scripts", section)
             self.assertNotIn("OMIPET_DIAGNOSTICS", section["build_flags"])
+            self.assertNotIn("OMIPET_LED_TEST_TIMER", section["build_flags"])
         self.assertIn("-DOMIPET_PROTOCOL_USB=1", production["build_flags"].split())
         self.assertIn("-DOMIPET_MONITOR_GREEN_OFF=1", production["build_flags"].split())
         args = production["board_build.cmake_extra_args"].split()

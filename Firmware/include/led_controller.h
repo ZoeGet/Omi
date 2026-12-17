@@ -21,7 +21,7 @@ class Strip {
   Strip();
   //  初始化硬件并保存应用层亮度 / Initialize hardware and store application-level brightness
   void begin(uint8_t brightness = 64);
-  //  立即清灯会重置关灯计时，仅清缓存不会 / An immediate clear resets the cutoff, a buffer-only clear does not
+  //  启用计时时，只有立即清灯才重置计时 / When enabled, the cutoff resets only on an immediate clear
   void clear(bool update = true);
   //  将缓存发送到 WS2812B / Transmit the buffer to WS2812B
   void show();
@@ -65,7 +65,7 @@ enum class EffectMode : uint8_t {
 };
 
 #if OMIPET_LIGHT_READBACK
-//  主循环上次仲裁结果与独立关灯保护的只读快照 / Read-only snapshot of loop arbitration and the independent cutoff
+//  主循环仲裁和可选关灯计时的快照 / Snapshot of loop arbitration and the optional cutoff
 struct LightOutput {
   const char* owner = "local";
   const char* source = "none";

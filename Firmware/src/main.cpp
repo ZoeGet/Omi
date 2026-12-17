@@ -1003,8 +1003,8 @@ void setup() {
 #endif
   delay(1500);
   Serial.println("[BOOT] setup entered");
-#if OMIPET_DIAGNOSTICS
-  Serial.println("[BOOT] firmware=omi-debug");
+#if OMIPET_PCB1_DAILY
+  Serial.println("[BOOT] firmware=" OMIPET_FIRMWARE_NAME " version=" OMIPET_FIRMWARE_VERSION);
 #elif OMIPET_PCB1
   Serial.println("[BOOT] firmware=omi");
 #endif
