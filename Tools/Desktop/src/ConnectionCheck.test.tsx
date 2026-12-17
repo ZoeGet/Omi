@@ -36,7 +36,7 @@ it('does not confuse a historic Hook event with valid current data and refreshes
   await user.click(screen.getByRole('button', { name: '重新自检' }));
   expect(device.request).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole('button', { name: '配置与修复监控' }));
-  expect(navigate).toHaveBeenCalledWith('settings');
+  expect(navigate).toHaveBeenCalledWith('hooks');
 });
 
 it('explains expired observations and never treats them as an idle task', async () => {

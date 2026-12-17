@@ -1,14 +1,28 @@
 import { useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input } from '@fluentui/react-components';
-import { Delete20Regular, FolderOpen20Regular } from '@fluentui/react-icons';
+import { Wifi120Regular, Delete20Regular, FolderOpen20Regular } from '@fluentui/react-icons';
 import { Card, SettingRow, type Device } from './Surface';
 import type { ThemePreference } from './theme';
 import { ThemePicker } from './ThemePicker';
 import { MonitorSetup } from './MonitorSetup';
 import { WindowSettings } from './WindowSettings';
 import { pairingStatusText } from './backend';
+import { Traffic, Activity } from './Activity';
 import { ConnectionCheck } from './ConnectionCheck';
+
+function PairingGuide() {
+  return <div className="pair-guide">
+    <div aria-hidden="true"><svg viewBox="0 0 410 204" fill="none"><defs>
+ <linearGradient id="rim"><stop stopColor="#d9dcef"/><stop offset=".42" stopColor="#fbfcff"/><stop offset="1" stopColor="#b4bce3"/></linearGradient>
+ <linearGradient id="radio" x2="1" y2=".7"><stop stopColor="#698eff"/><stop offset="1" stopColor="#1343de"/></linearGradient></defs>
+ <g transform="translate(205 144) scale(1 .35)" stroke="#bdc7eb"><circle r="176" strokeDasharray="5 7"/><circle r="135"/><circle r="112" opacity=".5"/></g>
+ <path d="M116 141q0 26 89 26t89-26v15q0 26-89 26t-89-26z" fill="url(#rim)"/><ellipse cx="205" cy="141" rx="89" ry="26" fill="white"/><ellipse cx="205" cy="139" rx="47" ry="10" fill="#bdcaff" opacity=".55"/>
+ <g transform="translate(204 84) rotate(-12)"><rect x="-41" y="-38" width="91" height="84" rx="23" fill="#1945c7"/><rect x="-46" y="-43" width="91" height="84" rx="23" fill="url(#radio)"/><path d="M-26 -8q26-23 52 0M-16 4q16-15 32 0M-5 16q5-4 10 0" stroke="white" strokeWidth="6" strokeLinecap="round"/></g>
+ <circle cx="74" cy="110" r="5" fill="#ac9cf8"/><circle cx="341" cy="170" r="5" fill="#5181ff"/><circle cx="296" cy="45" r="3" fill="#91aaff"/></svg></div>
+    <ol><li>电脑与 Omi 接入同一局域网。</li><li>长按 KEY1 约 3 秒，查看 IP 和配对码。短按 KEY1 可取消。</li><li>输入设备地址，检测后填写六位配对码。</li></ol>
+  </div>;
+}
 
 type SavedDevice = { address: string; confirmed: boolean; pendingRepair?: boolean; version: string };
 
@@ -90,7 +104,7 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
         let displayAddress = item.address;
         try { displayAddress = new URL(item.address).hostname; } catch {}
         const needsVerification = !item.confirmed || item.pendingRepair;
-        return <div className="saved-device" key={item.address}><strong>{displayAddress}</strong>
+        return <div className="saved-device" key={item.address}><strong><Wifi120Regular />{displayAddress}</strong>
           <p className="muted">{needsVerification ? '配对待确认，请验证连接；原记录保留' : '已配对'}</p>
           <div className="button-row">{needsVerification
             ? <Button appearance="primary" disabled={!canConfigure || device.demo} onClick={() => void device.send('verify-wireless', { address: item.address })}>验证连接</Button>
@@ -110,9 +124,8 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
           </details>
         </div>;
       }) : <div className="empty-state"><h3>尚无已保存设备</h3><p>完成配对后，设备会显示在这里。</p></div>}
-      <p className="module-note">换 Wi-Fi 或连接失败时，重新查找设备，最多约一分钟。</p>
+      <PairingGuide/>
     </Card><Card title={rePair ? '重新配对' : '配对新设备'} caption="让 Omi 和电脑连接到同一局域网。">
-      <p className="muted">PCB_1 请长按 KEY1 约 3 秒，松手后输入屏幕上的 IP 地址和六位配对码。短按 KEY1 可取消配对。</p>
       {rePair && <p className="pairing-warning" role="alert">重新配对成功后，旧电脑的配对凭据将失效。仅在换电脑或凭据丢失时使用。</p>}
       <div className="form-stack"><Field label="设备地址"><Input placeholder="例如 192.168.1.20" value={address} disabled={!canConfigure}
         onBlur={() => { if (!rePair && !inspection) inspect(); }} onChange={(_, data) => { setAddress(data.value); setCode(''); setInspectionTarget(''); }} /></Field>
@@ -122,7 +135,7 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
           {inspection.state === 'pending' && <Button disabled={!canConfigure} onClick={() => void device.send('verify-wireless', { address: target })}>恢复配对确认</Button>}
           {inspection.state === 'paired-here' && <Button disabled={!canConfigure} onClick={() => { void device.send('connect-wireless', { ...device.settings, port: target }); navigate('overview'); }}>无线连接此设备</Button>}
         </div>}
-        <Field label="六位配对码"><Input type="password" value={code} disabled={!canConfigure} autoComplete="off" input={{ inputMode: 'numeric', maxLength: 6 }} onChange={(_, data) => setCode(data.value.replace(/\D/g, '').slice(0, 6))} /></Field>
+        <Field label="六位配对码"><Input className="pair-pin" type="password" value={code} disabled={!canConfigure} autoComplete="off" input={{ inputMode: 'numeric', maxLength: 6 }} onChange={(_, data) => setCode(data.value.replace(/\D/g, '').slice(0, 6))} /></Field>
         <Button appearance="primary" disabled={!canConfigure || device.demo || !canPair || !address.trim() || code.length !== 6}
           onClick={() => { void device.send(rePair ? 're-pair' : 'pair', { address: address.trim(), code }); setCode(''); }}>{rePair ? '确认重新配对' : '配对'}</Button></div>
       <p className="module-note">配对码 5 分钟有效，最多尝试 5 次。</p>
@@ -138,15 +151,18 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
 export function Diagnostics({ device, navigate }: { device: Device; navigate: (page: string) => void }) {
   const diagnostic = device.snapshot.diagnostics ?? {};
   const health = device.snapshot.health ?? {};
-  return <div className="detail-stack"><ConnectionCheck device={device} navigate={navigate} /><Card title="通信与设备健康" caption="本次连接内的汇总，不保存原始会话内容">
+  return <div className="detail-stack"><Traffic device={device}/>
+    <div className="diagnosis"><Activity device={device} /><ConnectionCheck device={device} navigate={navigate} /></div>
+    <details className="health"><summary>通信与设备健康</summary>
     <dl className="diagnostic-grid">{[['通信超时', diagnostic.replyTimeouts ?? 0], ['解码错误', diagnostic.decodeIssues ?? 0],
       ['最长往返', `${Math.round(diagnostic.maxRoundTripMs ?? 0)} ms`], ['麦克风', health.microphoneState === 'off' ? '未启用' : health.microphoneOk ? '已观测正常' : '未观测'],
       ['音频队列异常', health.audioQueueProblem ? '有记录' : '未观测'], ['看门狗 / 崩溃', health.watchdogOrPanic ? '有记录' : '未观测']].map(([name, value]) => <div key={String(name)}><dt>{name}</dt><dd>{String(value)}</dd></div>)}</dl>
     <p className="module-note">设备能力：{device.snapshot.operations?.join(' / ') || '等待握手'}</p>
-  </Card><Card title="操作记录" caption="保留最近 200 条结果"><pre className="operation-log">{device.logs.join('\n') || '暂无操作记录'}</pre></Card></div>;
+    </details></div>;
 }
 
-export function Settings({ device, themePreference, changeTheme }: {
+export function Settings({ device, themePreference, changeTheme, tab, setTab }: {
+  tab: string; setTab: (tab: string) => void;
   device: Device; themePreference: ThemePreference; changeTheme: (preference: ThemePreference) => void;
 }) {
   const editable = device.ready && !device.connected && !device.busy;
@@ -156,13 +172,20 @@ export function Settings({ device, themePreference, changeTheme }: {
       if (typeof path === 'string') device.settingsChanged(directory ? { root: path } : { bindings: path });
     } catch (error) { device.report(`无法选择路径：${error}`); }
   }
-  return <div className="detail-stack"><Card title="外观" caption="选择应用主题，自动保存到本机">
+  return <div className="detail-stack">
+    <div className="subnav">{[['appearance','外观与窗口'],['hooks','Codex 接入'],['source','状态来源']].map(([key,name]) =>
+      <button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>{name}</button>)}</div>
+    {tab==='appearance' && <><Card title="主题外观" caption="选择应用主题，自动保存到本机">
     <ThemePicker value={themePreference} change={changeTheme} />
-    <p className="module-note">浅色使用白色，深色使用黑色；跟随系统会随 Windows 外观自动变化。</p>
-  </Card><WindowSettings report={device.report} /><MonitorSetup device={device} /><Card title="Codex 状态来源" caption="断开连接后可修改；监控沿用现有有效期与宿主校验">
+    <p className="module-note">选择「跟随系统」后，Omi 会随 Windows 自动切换浅色和深色。</p>
+  </Card><WindowSettings report={device.report} />
+    <div className="section-head"><h2>Codex 监控</h2><button className="detail-link" onClick={()=>setTab('hooks')}>管理接入 →</button></div>
+    <p className="note">{device.monitorUpdate?.message ?? '在 Codex 接入中检测采集组件、安装或修复 Hook。'}</p></>}
+    {tab==='hooks' && <MonitorSetup device={device} />}
+    {tab==='source' && <Card title="Codex 状态来源" caption="断开连接后可修改；监控沿用现有有效期与宿主校验">
     {([['root', '状态目录', true], ['bindings', '宿主绑定文件', false]] as const).map(([key, label, directory]) => <SettingRow key={key} title={label}>
       <Input aria-label={label} value={device.settings[key]} disabled={!editable} onChange={(_, data) => device.settingsChanged({ [key]: data.value })} />
       <Button icon={<FolderOpen20Regular />} disabled={!editable} onClick={() => void choose(directory)}>浏览</Button></SettingRow>)}
     <p className="module-note">监控期间延续已确认的运行与等待状态，收到结束事件后显示完成灯效；持续核对宿主进程。传输有效期 30 秒，保留既有余量；来源异常使用设备监控配置，断联关灯。</p>
-  </Card></div>;
+  </Card>}</div>;
 }

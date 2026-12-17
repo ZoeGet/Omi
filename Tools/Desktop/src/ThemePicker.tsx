@@ -3,7 +3,8 @@ import type { ThemePreference } from './theme';
 function MiniWindow({ mode }: { mode: 'light' | 'dark' }) {
   return <span className={`theme-mini ${mode}`}><span className="theme-mini-title"><i /><i /><i /></span>
     <span className="theme-mini-body"><span className="theme-mini-sidebar"><i /><i /><i /></span>
-      <span className="theme-mini-content"><i /><span /><span /></span></span></span>;
+      <span className="theme-mini-content"><i /><span className="theme-bars">{[35,68,40,100,58,79].map(height=>
+        <b key={height} style={{height:height+'%'}} />)}</span><span /></span></span></span>;
 }
 
 export function ThemePicker({ value, change }: { value: ThemePreference; change: (value: ThemePreference) => void }) {

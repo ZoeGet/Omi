@@ -14,13 +14,20 @@
       "label": "main",
       "title": "Omi · 设备控制中心",
       "width": 1160,
-      "height": 820,
+      "height": 852,
+      "decorations": false,
+      "preventOverflow": true,
       "minWidth": 800,
       "minHeight": 600,
-      "backgroundColor": "#F6F8FC"
+      "backgroundColor": "#FFFFFF"
     }],
     "security": {
-      "capabilities": [{ "identifier": "main-dialog", "windows": ["main"], "permissions": ["dialog:allow-open", "core:window:allow-set-theme"] }],
+      "capabilities": [{ "identifier": "main-dialog", "windows": ["main"], "permissions": [
+        "dialog:allow-open", "core:window:allow-set-theme",
+        "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize",
+        "core:window:allow-minimize", "core:window:allow-is-maximized",
+        "core:window:allow-toggle-maximize", "core:window:allow-close"
+      ] }],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
       "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost http://127.0.0.1:5173 ws://127.0.0.1:5173; object-src 'none'; base-uri 'none'"
     }
