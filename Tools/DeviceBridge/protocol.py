@@ -175,7 +175,10 @@ def validate_light_output(value, limit):
     if (owner not in ("local", "monitor", "off") or source not in ("usb", "wifi", "none")
             or (status not in STATUSES if owner == "monitor" else status != "")
             or (owner == "off") != (reason == "disconnect")
-            or (source == "none") != (reason == "boot")
+            or (reason == "boot" and source != "none")
+            or (source == "none" and (owner != "local" or not (
+                reason in ("boot", "timeout")
+                or (reason == "active" and value["effect"] == "rainbow" and value["brightness"] == 16))))
             or (reason in ("boot", "manual") and owner != "local")
             or (reason == "profile" and owner != "monitor")):
         raise ProtocolError("invalid-light-output")

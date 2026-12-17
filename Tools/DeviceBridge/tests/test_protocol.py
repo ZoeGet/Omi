@@ -116,6 +116,20 @@ class LightReadbackTests(unittest.TestCase):
         self.heartbeat(output, 1)
         self.assertEqual(self.host.light_output, output)
 
+    def test_boot_rainbow_and_debug_cutoff_without_desktop_control(self):
+        rainbow = dict(self.output, owner="local", source="none", status="", effect="rainbow", red=0)
+        for now, remaining in enumerate((-1, 600, 1), 1):
+            output = dict(rainbow, remainingSeconds=remaining)
+            self.heartbeat(output, now)
+            self.assertEqual(self.host.light_output, output)
+        expired = dict(rainbow, remainingSeconds=0, reason="timeout", effect="off", brightness=0)
+        self.heartbeat(expired, 4)
+        self.assertEqual(self.host.light_output, expired)
+        for change in (dict(effect="solid", red=255), dict(brightness=8), dict(owner="monitor", status="working"),
+                       dict(reason="manual", effect="off", brightness=0, remainingSeconds=-1)):
+            with self.subTest(change=change), self.assertRaises(ProtocolError):
+                self.heartbeat(dict(rainbow, **change), 5)
+
     def test_readback_is_independent_of_session_state_and_preserved_across_snapshot(self):
         self.assertEqual(self.heartbeat(self.output, 1)["state"]["mode"], "local")
         received = self.host.light_output_at
