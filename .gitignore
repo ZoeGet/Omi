@@ -71,6 +71,22 @@ env/
 **/auth.json
 **/hooks.json
 codex-clipboard-*.png
+codex-clipboard-*.jpg
+codex-clipboard-*.jpeg
+codex-clipboard-*.webp
+
+#  本地浏览器记录与软著申请材料 / Local browser captures and copyright application files
+.playwright-cli/
+/软件著作权申请资料/
+
+#  监控安装、会话索引与宿主收据 / Monitor installations, session indexes and host receipts
+monitor-runtime/
+monitor-backups/
+codex-monitor-probe-v2/
+monitor-setup.json
+hook-receipt.json
+session_index.jsonl
+collector-error-*.json
 
 # OS/user-specific generated exports
 build/
