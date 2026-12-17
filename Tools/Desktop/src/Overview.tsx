@@ -86,10 +86,10 @@ export function Overview(props: QuickProps) {
   return <div className="overview">
     <div className="page-heading"><h1>设备概览</h1><div className="button-row">
       {connected && <details className="info-pop"><summary>设备信息 <Info16Regular /></summary>
-        <div className="transport-info">{tabs}<h3>{device.transport === 'wifi' ? '可信无线连接' : 'USB 串口连接'}</h3>
+        <div className="transport-info">{tabs}<h3>{device.transport === 'wifi' ? '可信无线连接' : 'USB 连接'}</h3>
           <p>{device.endpoint}</p><p>通信超时 {snapshot.diagnostics?.replyTimeouts ?? 0} 次</p>
           <LightReadback compact snapshot={snapshot} />
-          {!snapshot.lightOutputSupported && !monitoring && <p className="muted">编辑预览 · {light.effect === 'rainbow' ? '独立彩虹色谱' : light.color} · 亮度 {brightnessText(light.brightness, snapshot.brightnessLimit)}</p>}
+          {!snapshot.lightOutputSupported && !monitoring && <p className="muted">编辑预览 · {light.effect === 'rainbow' ? '彩虹' : light.color} · 亮度 {brightnessText(light.brightness, snapshot.brightnessLimit)}</p>}
         </div></details>}
       {connected || device.reconnecting ?
         <Button appearance="primary" disabled={!device.reconnecting && busy} onClick={() => void device.send('disconnect')}>{device.reconnecting ? '取消重连' : '断开连接'}</Button>
@@ -135,12 +135,12 @@ export function Overview(props: QuickProps) {
         {wifi && wirelessError && <p role="alert" className="module-note">{wirelessError}</p>}
       </div> : <>
         <div className="device-meta">
-          <div>固件版本<b>{snapshot.firmware ? `固件 ${snapshot.firmware}${snapshot.firmwareVersion ? ' · v' + snapshot.firmwareVersion : ''}` : '未上报'}</b></div>
-          <div>设备输出<b>{outputLabel}</b></div>
-          <div>最近心跳<b>{output && snapshot.lightOutputAt ? new Date(snapshot.lightOutputAt).toLocaleTimeString('zh-CN',{hour12:false}) : '—'}</b></div>
+          <div>固件版本<b>{snapshot.firmware ? `${snapshot.firmware}${snapshot.firmwareVersion ? '·v' + snapshot.firmwareVersion : ''}` : '未上报'}</b></div>
+          <div>当前灯效<b>{outputLabel}</b></div>
+          <div>上次更新<b>{output && snapshot.lightOutputAt ? new Date(snapshot.lightOutputAt).toLocaleTimeString('zh-CN',{hour12:false}) : '—'}</b></div>
         </div>
-        {snapshot.firmware !== 'omi' && output && output.remainingSeconds > 0 && <div className="timer-hint">保护剩余 {countdown(output.remainingSeconds)}</div>}
-        {output && output.reason === 'timeout' && <p className="timer-hint">保护已触发，请先在灯效详情应用“关闭灯光”。</p>}
+        {snapshot.firmware !== 'omi' && output && output.remainingSeconds > 0 && <div className="timer-hint">自动关灯倒计时 {countdown(output.remainingSeconds)}</div>}
+        {output && output.reason === 'timeout' && <p className="timer-hint">已定时关灯。请到「灯光与灯效」先应用「关闭灯光」，再选灯效。</p>}
       </>}
     </section>
     <section className="quick-mode">
@@ -152,7 +152,7 @@ export function Overview(props: QuickProps) {
             checked={isLocal ? local : monitorConnected} disabled={!active || (!isLocal && !monitorReady)}
             onChange={() => void device.send(key)} /><span>{isLocal ? <Lightbulb20Regular /> : <Pulse20Regular />}{label}</span></label>;
         })}</div>
-        {connected && !monitorReady && <p className="module-note">当前固件不支持监控灯光规则。</p>}
+        {connected && !monitorReady && <p className="module-note">请升级固件后再设置监控灯效。</p>}
         {monitoring ? <Sessions device={device} status={display.title} /> :
           <>{connected && (!confirmed || !local) && <p className="module-note" role="status">{display.title}</p>}<QuickLights {...props} /></>}
     </section>

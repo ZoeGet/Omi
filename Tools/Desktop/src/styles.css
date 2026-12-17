@@ -77,9 +77,6 @@ button:focus-visible, input:focus-visible { outline-offset: 3px; }
 .saved-device .button-row { margin-top: 16px; }
 .empty-state { padding: 30px 0; color: var(--muted); }
 .empty-state h3 { color: var(--text); margin-bottom: 7px; }
-.diagnostic-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 28px; margin: 25px 0; }
-.diagnostic-grid dt { font-size: 13px; color: var(--muted); }
-.diagnostic-grid dd { margin: 8px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
 .profile-list .profile-choice { display: flex; align-items: center; justify-content: flex-start; gap: 11px; width: 100%; text-align: left; padding: 14px 12px; margin-bottom: 5px; border: 1px solid transparent; border-radius: 5px; color: var(--text); }
 .profile-choice strong { font-size: 13px; font-weight: 500; }
 .profile-choice small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }

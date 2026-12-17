@@ -18,7 +18,7 @@ it('loads and saves close behavior with only the selector', async () => {
   await waitFor(() => expect((choice as HTMLSelectElement).disabled).toBe(false));
   expect((choice as HTMLSelectElement).value).toBe('tray');
   await user.selectOptions(choice, 'exit');
-  await waitFor(() => expect(report).toHaveBeenCalledWith('窗口关闭行为已保存。'));
+  await waitFor(() => expect(report).toHaveBeenCalledWith('已保存关闭方式'));
   expect(native.invoke).toHaveBeenCalledWith('window_control', { action: 'close-behavior', behavior: 'exit' });
   expect((choice as HTMLSelectElement).value).toBe('exit');
   expect(screen.getByText('关闭窗口时')).toBeTruthy();

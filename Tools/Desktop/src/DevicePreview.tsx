@@ -53,7 +53,7 @@ export function DevicePreview({ device, status, preview, editing }: { device: De
     <dialog ref={dialog} className="model-dialog" aria-label="设备预览" onClose={() => setExpanded(false)}>
       <button className="zoom-model" aria-label="关闭预览" onClick={() => dialog.current?.close()}><Dismiss20Regular /></button>
       {expanded && model}
-      <p>设备示意图使用电脑时间，{preview ? '灯带按编辑值或监控规则预览。' : '灯带根据设备回读模拟。'}</p>
+      <p>预览使用电脑时间。{preview ? '这里显示正在编辑的灯效。' : '灯效按设备上次报告的状态显示。'}</p>
     </dialog>
   </div>;
 }

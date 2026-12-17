@@ -35,24 +35,23 @@ export function LocalLights({ device, draft, change, edited = false }: { device:
   const canPickColor = editable && !rainbow;
   const percent = brightnessText(draft.brightness, snapshot.brightnessLimit);
   const limit = snapshot.brightnessLimit;
-  const applyStatus = device.lightResult === 'pending' ? '正在应用，等待设备确认…'
-    : device.lightResult === 'failed' ? '应用未确认，修改仍保留'
-    : applied ? (snapshot.lightOutputSupported ? '设置命令已确认' : '已应用（设备已确认）')
+  const applyStatus = device.lightResult === 'pending' ? '正在应用…'
+    : device.lightResult === 'failed' ? '没收到设备回复。修改还在，可以重试。'
+    : applied ? '已应用'
     : snapshot.localPreset && !edited ? '已读取设备的本地灯效'
-    : snapshot.lastLight || edited ? '有未应用修改' : '尚未应用，当前为预览值';
+    : snapshot.lastLight || edited ? '修改尚未应用' : '预览中，尚未应用';
   return <div className="lighting-grid">
     <div className="heading-actions">
-      <Button appearance="primary" disabled={!editable} onClick={() => apply()}>应用灯光设置</Button>
+      <Button appearance="primary" disabled={!editable} onClick={() => apply()}>应用灯光</Button>
     </div>
     <section className="light-editor">
-      <div className="section-head"><h2>灯效选择</h2><span className="pill">{effectLabels[draft.effect]}</span></div>
+      <div className="section-head"><h2>灯效</h2><span className="pill">{effectLabels[draft.effect]}</span></div>
       <EffectPicker value={draft.effect} disabled={!editable} onChange={effect => change({ ...draft, effect })} />
       <hr />
       <div className="field-title"><strong>灯光亮度</strong><span className="muted">{percent}</span></div>
       <Slider aria-label="灯光亮度" input={{ "aria-valuetext": percent }} min={0} max={brightnessCeiling(limit)} value={draft.brightness} disabled={!editable || limit === 0} onChange={(_, data) => change({ ...draft, brightness: data.value })} />
-      {limit != null && <p className="module-note">100% 对应设备允许的最高亮度。</p>}
       <hr />
-      <div className="field-title"><strong>灯光颜色</strong><span className="muted">{rainbow ? '切换灯效后可选色' : '常用色'}</span></div>
+      <div className="field-title"><strong>灯光颜色</strong><span className="muted">{rainbow ? '彩虹会自动变色' : '常用色'}</span></div>
       <div className="swatches">{colors.map(value => <button key={value} type="button" aria-label={`选择颜色 ${value}`} aria-pressed={!rainbow && draft.color === value}
         title={value} style={{ backgroundColor: value }} disabled={!canPickColor} onClick={() => change({ ...draft, color: value })} />)}</div>
       <div className="custom-light-color">
@@ -67,10 +66,10 @@ export function LocalLights({ device, draft, change, edited = false }: { device:
     <section className="light-preview">
       <div className="section-head"><h2>灯光预览</h2><span className={connected ? 'pill live':'pill'}>{connected?'设备在线':'未连接'}</span></div>
       <DevicePreview device={device} editing status="本地灯光" preview={draft}/>
-      <p className="preview-caption">{rainbow ? '独立彩虹色谱' : draft.color} · 亮度 {percent}</p>
+      <p className="preview-caption">{rainbow ? '彩虹' : draft.color} · 亮度 {percent}</p>
       {connected && <LightReadback snapshot={snapshot}/>}
       <div className="edit-status"><strong role="status">{applyStatus}</strong>
-        <p>{!connected ? '请先连接设备。' : monitoring ? '监控模式已锁定手动灯光，请先在设备概览切回本地。' : !editable ? '等待设备就绪或确认灯光能力。' : '收到设备回执后才确认成功。'}</p>
+        {(!connected || monitoring || !editable) && <p>{!connected ? '请先连接设备。' : monitoring ? '要手动调灯，请到「设备概览」切回「本地灯光」。' : '正在检查设备能否调灯…'}</p>}
       </div>
     </section>
   </div>;

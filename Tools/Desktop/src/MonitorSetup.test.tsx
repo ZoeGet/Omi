@@ -29,12 +29,12 @@ it('installs selected images but only completes after genuine ready status; unin
   expect(device.settingsChanged).toHaveBeenCalledWith({ root: 'C:/state', bindings: 'C:/state/host-bindings.json' });
   await screen.findByText('等待信任和新事件');
   expect(completed).not.toHaveBeenCalled();
-  expect((screen.getByRole('button', { name: '卸载监控接入' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: '卸载监控组件' }) as HTMLButtonElement).disabled).toBe(true);
   ready();
-  await user.click(screen.getByRole('button', { name: '重新检测监控' }));
+  await user.click(screen.getByRole('button', { name: '重新检查' }));
   await waitFor(() => expect(completed).toHaveBeenCalledOnce());
   await user.click(screen.getByRole('checkbox'));
-  await user.click(screen.getByRole('button', { name: '卸载监控接入' }));
+  await user.click(screen.getByRole('button', { name: '卸载监控组件' }));
   expect(request).toHaveBeenCalledWith('monitor-setup-uninstall', null);
 });
 
@@ -43,7 +43,7 @@ it('allows diagnosis but prevents installation while connected or in demo mode',
   const view = render(<MonitorSetup device={{ ...device, connected: true }} />);
   await screen.findByText('尚未配置 Codex 监控');
   expect((screen.getByRole('button', { name: '安装监控组件' }) as HTMLButtonElement).disabled).toBe(true);
-  expect((screen.getByRole('button', { name: '重新检测监控' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: '重新检查' }) as HTMLButtonElement).disabled).toBe(false);
   view.rerender(<MonitorSetup device={{ ...device, demo: true }} />);
   expect((screen.getByRole('button', { name: '安装监控组件' }) as HTMLButtonElement).disabled).toBe(true);
 });

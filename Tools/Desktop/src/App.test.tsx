@@ -54,6 +54,7 @@ describe('USB desktop', () => {
     expect(slider().getAttribute('aria-valuetext')).toBe('100%');
     bridge.events.push({ ...monitor(), brightnessLimit: 32, localPreset: { ...saved, brightness: 5 }, weeklyQuotaSupported: true, weeklyQuota: { remaining: 80, resetsAt: null } });
     await screen.findByText('本周剩余 80%');
+    expect(screen.getByText('Codex 每周限额')).toBeTruthy();
     expect(slider().value).toBe('32');
     bridge.events.push({ kind: 'connected', port: 'COM4' }, status({ brightnessLimit: 32, localPreset: { ...saved, effect: 'solid', brightness: 8 } }));
     await waitFor(() => expect(slider().value).toBe('8'));
@@ -144,7 +145,7 @@ describe('USB desktop', () => {
     ack(32);
     await waitFor(() => expect(slider.getAttribute('aria-valuetext')).toBe('100%'));
     await screen.findByText('彩虹 · 100%');
-    expect(screen.queryByRole('button', {name:'应用灯光设置'})).toBeNull();
+    expect(screen.queryByRole('button', {name:'应用灯光'})).toBeNull();
   });
   it('never sends queued brightness to a new device', async () => {
     render(<App />);
@@ -173,7 +174,7 @@ describe('USB desktop', () => {
     expect(active).toMatchObject({ effect: 'rainbow', brightness: 9 });
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ brightnessLimit: 16, lightOutputSupported: true,
       localPreset: active, lastLight: active, lightOutput: { ...output, effect: 'rainbow', reason: 'active', brightness: 9 } }));
-    await user.click(await screen.findByRole('button', { name: '应用灯光设置' }));
+    await user.click(await screen.findByRole('button', { name: '应用灯光' }));
     expect(commands()[1][1].message.body).toMatchObject({ effect: 'breathe', brightness: 9 });
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ brightnessLimit: 16, lightOutputSupported: true, lightOutput: { ...output, effect: 'breathe', reason: 'active', brightness: 9 } }));
     const power = screen.getByRole('switch', { name: '灯光开关' });
@@ -184,7 +185,7 @@ describe('USB desktop', () => {
     await user.click(power);
     expect(commands()[2][1].message.body.effect).toBe('off');
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, monitor());
-    await screen.findByRole('heading', { name: '活动会话' });
+    await screen.findByRole('heading', { name: '当前会话' });
     expect(screen.queryByRole('switch', { name: '灯光开关' })).toBeNull();
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
     expect((screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement).value).toBe('9');
@@ -207,13 +208,13 @@ describe('USB desktop', () => {
       effect: 'rainbow', brightness: 16, red: 0, green: 0, blue: 0, remainingSeconds: 600 } as const;
     const fields = { firmwareVersion: '0.1.0', lightOutputSupported: true, lightOutput: output };
     await connect(status({ ...fields, firmware: 'omi' }));
-    await screen.findByText('固件 omi · v0.1.0');
-    expect(screen.queryByText(/保护剩余/)).toBeNull();
+    await screen.findByText('omi·v0.1.0');
+    expect(screen.queryByText(/自动关灯倒计时/)).toBeNull();
     bridge.events.push(status({ ...fields, firmware: 'omi-debug' }));
-    await screen.findByText('固件 omi-debug · v0.1.0');
-    expect(screen.getByText('保护剩余 10:00')).toBeTruthy();
+    await screen.findByText('omi-debug·v0.1.0');
+    expect(screen.getByText('自动关灯倒计时 10:00')).toBeTruthy();
     bridge.events.push(status({ ...fields, firmware: 'omi-debug', lightOutput: { ...output, remainingSeconds: -1 } }));
-    await waitFor(() => expect(screen.queryByText(/保护剩余/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/自动关灯倒计时/)).toBeNull());
   });
   it('shows device arbitration and cutoff separately from local edits, then discards stale output', async () => {
     render(<App />);
@@ -221,9 +222,9 @@ describe('USB desktop', () => {
       effect: 'rainbow', brightness: 16, red: 0, green: 0, blue: 0, remainingSeconds: 59 } as const;
     const user = await connect(status({ lightOutputSupported: true, lightOutput: output }));
     expect(screen.getByText('Wi-Fi · Codex 监控 · 运行中')).toBeTruthy();
-    expect(screen.getByText('保护剩余 00:59')).toBeTruthy();
+    expect(screen.getByText('自动关灯倒计时 00:59')).toBeTruthy();
     bridge.events.push(status({ lightOutputSupported: true, lightOutput: { ...output, remainingSeconds: -1 } }));
-    await waitFor(() => expect(screen.queryByText(/保护剩余/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/自动关灯倒计时/)).toBeNull());
     expect(screen.getByText('Wi-Fi · Codex 监控 · 运行中')).toBeTruthy();
     expect(screen.getByLabelText('灯带预览：彩虹')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
@@ -232,14 +233,14 @@ describe('USB desktop', () => {
     bridge.events.push(status({ lightOutputSupported: true, lightOutput: {
       ...output, effect: 'off', reason: 'timeout', remainingSeconds: 0, brightness: 0 } }));
     await screen.findByText('10 分钟保护已自动关灯');
-    expect(screen.queryByText('保护剩余 00:59')).toBeNull();
+    expect(screen.queryByText('自动关灯倒计时 00:59')).toBeNull();
     expect(screen.getByLabelText('灯带预览：#0000FF')).toBeTruthy();
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 'light')).toBe(false);
     bridge.events.push({ kind: 'update-error', error: 'timeout' });
     await screen.findByText('等待设备恢复通信');
     expect(screen.queryByText('10 分钟保护已自动关灯')).toBeNull();
     bridge.events.push(status({ lightOutputSupported: false }));
-    await screen.findByText('当前固件不支持灯光回读');
+    await screen.findByText('这个固件无法显示当前灯效');
   });
 
   it.each(['manual-update', 'awaiting-event'])('keeps %s reminders delivered with init', async state => {
@@ -305,15 +306,15 @@ describe('USB desktop', () => {
     await user.click(screen.getByRole('button', { name: '设备概览' }));
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
     expect(screen.getByRole('button', { name: '选择颜色 #0000FF' }).getAttribute('aria-pressed')).toBe('true');
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
-    expect(screen.getByText('正在应用，等待设备确认…')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '应用灯光' }));
+    expect(screen.getByText('正在应用…')).toBeTruthy();
     bridge.events.push({ kind: 'command', command: 'light', ok: true }, status({ lastLight: { effect: 'solid', red: 0, green: 0, blue: 255, brightness: 16 } }));
-    await screen.findByText('已应用（设备已确认）');
+    await screen.findByText('已应用');
     await user.click(screen.getByRole('button', { name: '选择颜色 #FF0000' }));
-    expect(screen.getByText('有未应用修改')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
+    expect(screen.getByText('修改尚未应用')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '应用灯光' }));
     bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'voice-active' });
-    await screen.findByText('应用未确认，修改仍保留');
+    await screen.findByText('没收到设备回复。修改还在，可以重试。');
   });
 
   it('resets a prior draft on reconnect without sending light automatically', async () => {
@@ -330,16 +331,16 @@ describe('USB desktop', () => {
     expect(slider.getAttribute('aria-valuetext')).toBe('100%');
     const commands = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light');
     expect(commands()).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
+    await user.click(screen.getByRole('button', { name: '应用灯光' }));
     expect(commands()[0][1].message.body.brightness).toBe(16);
     bridge.events.push({ kind: 'command', command: 'light', ok: true },
       status({ brightnessLimit: 16, lastLight: commands()[0][1].message.body }));
-    await screen.findByText('已应用（设备已确认）');
+    await screen.findByText('已应用');
     await user.click(screen.getByRole('button', { name: '设备概览' }));
-    expect(screen.getByText(/独立彩虹色谱 · 亮度 100%/)).toBeTruthy();
+    expect(screen.getByText(/彩虹 · 亮度 100%/)).toBeTruthy();
   });
 
-  it('reports mic off from USB without assuming voice support or changing the saved monitor value', async () => {
+  it('hides legacy health details without changing the saved monitor value', async () => {
     const profiles = Object.fromEntries(['working', 'waitingApproval', 'idle', 'unknown', 'offline'].map(key =>
       [key, { effect: 'solid', red: 255, green: 0, blue: 0, brightness: 240 }]));
     render(<App />);
@@ -347,13 +348,15 @@ describe('USB desktop', () => {
       operations: ['light', 'monitorProfile'], monitorProfile: { revision: 3, profiles } }));
     expect(screen.queryByText(/语音优先|语音控制/)).toBeNull();
     await user.click(screen.getByRole('button', { name: '连接诊断' }));
-    expect(screen.getByText('未启用')).toBeTruthy();
+    expect(screen.queryByText('通信与设备健康')).toBeNull();
+    expect(screen.queryByText('麦克风')).toBeNull();
+    expect(screen.getByText('Hook 事件')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '监控灯效' }));
     const slider = await screen.findByRole('slider', { name: '运行中亮度' }) as HTMLInputElement;
     expect(slider.value).toBe('16');
     expect(slider.max).toBe('16');
     expect(slider.getAttribute('aria-valuetext')).toBe('100%');
-    expect(screen.getByText(/原配置超过设备上限/)).toBeTruthy();
+    expect(screen.getByText(/原亮度高于设备上限/)).toBeTruthy();
     fireEvent.change(slider, { target: { value: '8' } });
     expect(slider.getAttribute('aria-valuetext')).toBe('50%');
     await user.click(screen.getByRole('button', { name: '保存监控灯效到设备' }));
@@ -366,11 +369,11 @@ describe('USB desktop', () => {
     render(<App />);
     const user = await connect(status({ brightnessLimit: 16 }));
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
-    expect(screen.getByText('100% 对应设备允许的最高亮度。')).toBeTruthy();
+    expect(screen.queryByText('100% 对应设备允许的最高亮度。')).toBeNull();
     const slider = screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement;
     expect(slider.max).toBe('16');
     fireEvent.change(slider, { target: { value: '8' } });
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
+    await user.click(screen.getByRole('button', { name: '应用灯光' }));
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 'light' &&
       args.message.body.effect === 'rainbow' && args.message.body.brightness === 8)).toBe(true);
   });
@@ -424,16 +427,16 @@ describe('USB desktop', () => {
     await user.click(screen.getByRole('button', { name: '无线配对' }));
     await user.click(screen.getByText('配对帮助'));
     await user.click(screen.getByRole('button', { name: '重新配对已有设备' }));
-    expect(screen.getByRole('alert').textContent).toContain('旧电脑的配对凭据将失效');
-    await user.type(screen.getByLabelText('设备地址'), '192.0.2.42');
+    expect(screen.getByRole('alert').textContent).toContain('旧电脑就不能用原配对连接了');
+    await user.type(screen.getByLabelText('设备 IP 地址'), '192.0.2.42');
     await user.type(screen.getByLabelText('六位配对码'), '654321');
     await user.click(screen.getByRole('button', { name: '确认重新配对' }));
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 're-pair'
       && args.message.body.address === '192.0.2.42' && args.message.body.code === '654321')).toBe(true);
     expect((screen.getByLabelText('六位配对码') as HTMLInputElement).value).toBe('');
-    expect(screen.queryByText('重新配对成功，旧配对凭据已失效。')).toBeNull();
+    expect(screen.queryByText('已重新配对，原配对已失效。')).toBeNull();
     bridge.events.push({ kind: 'pairing', command: 're-pair', ok: true });
-    await screen.findByText('重新配对成功，旧配对凭据已失效。');
+    await screen.findByText('已重新配对，原配对已失效。');
   });
   it.each([true, false])('removes only the confirmed local address and matching reconnect preference, match=%s', async match => {
     //  jsdom 没有布局，给焦点管理器提供可见窗口和按钮的定位父级 / Give the focus manager a visible viewport and button offsets in layout-free jsdom
@@ -468,7 +471,7 @@ describe('USB desktop', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(removed).toEqual([]);
     await user.click(await selected.findByRole('button', { name: '从本机移除' }));
-    await user.click(await screen.findByRole('button', { name: '确认移除' }));
+    await user.click(await screen.findByRole('button', { name: '移除' }));
     await waitFor(() => expect(screen.queryByText('192.0.2.1')).toBeNull());
     expect(removed).toEqual([{ address, version: 'v1', confirmed: true }]);
     expect(screen.getByText('192.0.2.2')).toBeTruthy();
@@ -484,7 +487,7 @@ describe('USB desktop', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: '无线配对' }));
-    await user.click(await screen.findByRole('button', { name: '重新查找设备' }));
+    await user.click(await screen.findByRole('button', { name: '重新查找' }));
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 'find-wireless'
       && args.message.body.address === address)).toBe(true);
     expect((screen.getByRole('button', { name: '无线连接' }) as HTMLButtonElement).disabled).toBe(true);
@@ -534,8 +537,8 @@ describe('USB desktop', () => {
     render(<App />);
     const user = await connect();
     await user.click(screen.getByRole('button', { name: '无线配对' }));
-    expect(screen.getByText(/当前通过 USB 连接/)).toBeTruthy();
-    expect((screen.getByLabelText('设备地址') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/使用 Wi-Fi 前，请先断开 USB 连接/)).toBeTruthy();
+    expect((screen.getByLabelText('设备 IP 地址') as HTMLInputElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: '断开当前连接' }));
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 'disconnect')).toBe(true);
     expect(bridge.invoke.mock.calls.some(([, args]) => args.message.action === 'connect-wireless')).toBe(false);
@@ -544,7 +547,7 @@ describe('USB desktop', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('button', { name: '无线配对' }));
-    await user.type(screen.getByLabelText('设备地址'), '192.0.2.1');
+    await user.type(screen.getByLabelText('设备 IP 地址'), '192.0.2.1');
     await user.type(screen.getByLabelText('六位配对码'), '123456');
     await user.click(screen.getByRole('button', { name: /^配对$/ }));
     expect((screen.getByLabelText('六位配对码') as HTMLInputElement).value).toBe('');
@@ -565,7 +568,7 @@ describe('USB desktop', () => {
     bridge.events.push({ kind: 'command', command: 'monitor', ok: true }, monitor());
     await waitFor(() => expect(input.checked).toBe(true));
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
-    for (const name of ['应用灯光设置', '选择颜色 #0000FF', '自定义颜色', '常亮', '扩散灯']) {
+    for (const name of ['应用灯光', '选择颜色 #0000FF', '自定义颜色', '常亮', '扩散灯']) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
     }
     expect((screen.getByRole('slider', { name: '灯光亮度' }) as HTMLInputElement).disabled).toBe(true);
@@ -582,11 +585,11 @@ describe('USB desktop', () => {
       const count = lights().length;
       fireEvent.change(screen.getByRole('slider', { name: '灯光亮度' }), { target: { value: brightness } });
       expect(lights()).toHaveLength(count);
-      await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
+      await user.click(screen.getByRole('button', { name: '应用灯光' }));
       expect(lights().at(-1)?.[1].message.body).toEqual({ effect: 'centerExpand', red: 0, green: 0, blue: 255, brightness });
-      expect(screen.queryByText('灯光设置已获设备确认。')).toBeNull();
+      expect(screen.queryByText('灯光已更新')).toBeNull();
       bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'voice-active' }, status());
-      await waitFor(() => expect((screen.getByRole('button', { name: '应用灯光设置' }) as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => expect((screen.getByRole('button', { name: '应用灯光' }) as HTMLButtonElement).disabled).toBe(false));
       expect(screen.getByText('设备正在响应语音，请稍后再应用灯光。')).toBeTruthy();
     }
   });
@@ -630,7 +633,7 @@ describe('USB desktop', () => {
     const lights = () => bridge.invoke.mock.calls.filter(([, args]) => args.message.action === 'light');
     expect(lights()).toHaveLength(0);
     expect((picker as HTMLInputElement).value).toBe('#123abc');
-    await user.click(screen.getByRole('button', { name: '应用灯光设置' }));
+    await user.click(screen.getByRole('button', { name: '应用灯光' }));
     expect(lights().at(-1)?.[1].message.body).toMatchObject({ red: 18, green: 58, blue: 188 });
   });
 
@@ -639,7 +642,7 @@ describe('USB desktop', () => {
     const user = await connect(status({ operations: [], monitorLights: false, monitorGreenOff: false }));
     expect((screen.getByRole('switch', { name: 'Codex 监控' }) as HTMLInputElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: '灯光与灯效' }));
-    expect((screen.getByRole('button', { name: '应用灯光设置' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '应用灯光' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows device status, recovers to local after voice and clears state on disconnect', async () => {
@@ -656,7 +659,7 @@ describe('USB desktop', () => {
     await waitFor(() => expect((screen.getByRole('switch', { name: '本地灯光' }) as HTMLInputElement).checked).toBe(true));
     await user.click(screen.getByRole('button', { name: '断开连接' }));
     bridge.events.push({ kind: 'disconnected', releaseConfirmed: true, monitorOff: true });
-    await waitFor(() => expect(screen.getByText('已断开，设备确认监控输出关闭。', { selector: 'footer' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('连接已断开，监控灯效已关闭', { selector: 'footer' })).toBeTruthy());
     expect((screen.getByRole('switch', { name: '本地灯光' }) as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -690,7 +693,7 @@ describe('USB desktop', () => {
     expect(screen.getAllByRole('slider')).toHaveLength(1);
     const button = screen.getByRole('button', { name: '保存监控灯效到设备' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    for (const title of ['运行中', '等待操作', '完成 / 空闲', '来源异常 / 无事件', '会话离线']) {
+    for (const title of ['运行中', '等待操作', '完成 / 空闲', '暂无任务数据', '会话离线']) {
       await user.click(screen.getByRole('button', { name: `编辑${title}` }));
       fireEvent.change(screen.getByRole('slider', { name: `${title}亮度` }), { target: { value: 0 } });
     }
@@ -702,9 +705,9 @@ describe('USB desktop', () => {
     expect(submitted.revision).toBe(4);
     expect(submitted.profiles.working.red).toBe(255);
     for (const entry of Object.values(submitted.profiles) as { brightness: number }[]) expect(entry.brightness).toBe(0);
-    expect(screen.queryByText('监控灯效已保存到设备，重启后保留。')).toBeNull();
+    expect(screen.queryByText('监控灯效已保存')).toBeNull();
     bridge.events.push({ kind: 'command', command: 'monitor-profile', ok: true }, status({ operations: ['light', 'monitorProfile'], monitorProfile: { ...submitted, revision: 5 } }));
-    await waitFor(() => expect(screen.getByText('监控灯效已保存到设备，重启后保留。')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('监控灯效已保存')).toBeTruthy());
     await waitFor(() => expect(button.disabled).toBe(true));
     fireEvent.change(screen.getByLabelText('运行中亮度'), { target: { value: 255 } });
     bridge.events.push(status({ operations: ['light', 'monitorProfile'], monitorProfile: { ...submitted, revision: 6 } }));

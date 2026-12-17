@@ -45,42 +45,43 @@ type State = {
   monitorUpdate?: MonitorUpdate | null;
 };
 export const pairingStatusText: Record<string, string> = {
-  new: '设备报告尚未绑定，可输入屏幕上的六位码完成首次配对。',
-  'paired-here': '已验证本机配对凭据，可直接无线连接，无需再次输入配对码。',
-  pending: '本机有待确认的配对记录，请先验证连接恢复，不要重复配对。',
-  'repair-required': '设备已有绑定或绑定状态发生变化，本机没有有效凭据。请明确选择重新配对。',
-  'identity-changed': '此地址的设备身份与本机记录不同。请核对设备和 IP，不能直接覆盖原绑定。',
-  unknown: '尚未确认设备配对状态，请检查地址、网络或其他电脑是否占用连接后重新检测。',
+  new: '输入 Omi 屏幕上的六位配对码。',
+  'paired-here': '已配对，点「无线连接」即可。',
+  pending: '上次配对还没确认。请先点「验证连接」。',
+  'repair-required': '这台电脑无法使用原配对。要继续，请点「重新配对」。',
+  'identity-changed': '这个 IP 对应的设备变了。请核对 Omi 屏幕上的地址，原配对已保留。',
+  unknown: '没查到配对状态。请核对 IP 和网络，确认其他电脑未连接，再试一次。',
 };
 const errors: Record<string, string> = {
-  'invalid-light-output': '灯光回读数据异常，已清除上次读数。',
-  'missing-light-output': '设备心跳缺少灯光状态，等待重新连接。',
+  'device-reopened-reconnect-required': '连接已中断，需要重新连接。',
+  'invalid-light-output': '无法读取当前灯效，已清除上次的显示。',
+  'missing-light-output': '设备没有返回灯光状态，等待重连。',
   'monitor-profile-not-supported': '当前固件不支持保存监控灯效，请升级固件。',
-  'monitor-profile-conflict': '设备配置已被其他连接修改，请重新读取后再保存。',
-  'monitor-profile-save-failed': '设备存储写入失败，监控灯效未确认保存。',
+  'monitor-profile-conflict': '设备上的灯效已变，请点「重新读取」后再编辑。',
+  'monitor-profile-save-failed': '设备写入失败。请重新读取，检查灯效是否保存。',
   'monitor-profile-revision-exhausted': '设备配置版本已用尽，请联系维护者。',
-  'monitor-mode-active': '监控模式已锁定手动灯光，请先切回本地模式。',
+  'monitor-mode-active': '请先切回「本地灯光」。',
   'voice-active': '设备正在响应语音，请稍后再应用灯光。',
   'usb-priority': 'USB 连接优先，请先断开 USB 控制再通过无线调灯。',
   'wireless-pairing-required': '请先在无线配对页保存此设备。',
-  'wireless-authentication-failed': '无线设备认证失败；换网后请到无线配对页，点击重新查找设备。',
-  'wireless-disconnected': '无线连接已断开，等待重新连接。',
-  'wireless-unavailable': '无线设备暂时不可达。',
-  'reconnect-exhausted': '自动重连未成功，请检查供电、串口或网络后手动连接。',
-  'connection-interrupted': '连接已中断，未发送的操作已取消，请恢复连接后重新应用。',
+  'wireless-authentication-failed': '无法确认设备身份。如果换了网络，请到「无线配对」点「重新查找」。',
+  'wireless-disconnected': '无线连接已断开，正在等待重连。',
+  'wireless-unavailable': '暂时连不上 Omi，请检查网络。',
+  'reconnect-exhausted': '重连失败。请确认 Omi 已开机，检查数据线或网络，再手动连接。',
+  'connection-interrupted': '连接中断，修改没有发出。请在重连后重新应用。',
   'wireless-send-failed': '无线发送失败，请检查设备网络。',
   'wireless-receive-failed': '无线接收失败，请检查设备网络。',
-  'device-not-ready': '设备尚未就绪，请等待当前操作完成。',
+  'device-not-ready': '设备正忙，请稍后重试。',
   'port-not-found': '串口已断开，请刷新后重新选择。',
   'light-command-not-supported': '当前固件未提供手动灯光控制。',
   'monitor-lights-not-supported': '当前固件未提供监控灯光能力。',
   'monitor-policy-not-supported': '当前固件不支持来源异常绿、断线关灯的规则。',
   'freshness-challenge-required': '当前固件不支持监控状态有效期校验。',
   'monitor-update-failed': '监控更新失败，正在尝试重连；设备按原有规则回退。',
-  'local-mode-unconfirmed': '设备尚未确认退出监控，请重试或断开连接。',
+  'local-mode-unconfirmed': '无法确认监控是否已关闭。请重试，或断开连接。',
 };
 const errorText = (error: string) => errors[error] ?? `操作失败：${error}`;
-const commands: Record<string, string> = { local: '已切回本地灯光。', monitor: 'Codex 监控已开启。', light: '灯光设置已获设备确认。', 'monitor-profile': '监控灯效已保存到设备，重启后保留。', 'monitor-profile-read': '已重新读取设备监控灯效。' };
+const commands: Record<string, string> = { local: '已切回本地灯光', monitor: '已开启 Codex 监控', light: '灯光已更新', 'monitor-profile': '监控灯效已保存', 'monitor-profile-read': '已重新读取监控灯效' };
 
 function log(state: State, text: string): State {
   return { ...state, notice: text, logs: [...state.logs, `${new Date().toLocaleTimeString()}  ${text}`].slice(-200) };
@@ -95,15 +96,15 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
         break;
       case 'connected':
         state = log({ ...state, connected: true, connectionId: (state.connectionId ?? 0) + 1, busy: false, reconnecting: false, connectionError: undefined, lightResult: undefined,
-          snapshot: {}, samples: [], transport: event.transport ?? 'usb', endpoint: event.port }, `已连接 ${event.port}，设备握手成功。`);
+          snapshot: {}, samples: [], transport: event.transport ?? 'usb', endpoint: event.port }, `已连接 ${event.port}`);
         break;
       case 'reconnecting':
         state = log({ ...state, connected: false, busy: true, reconnecting: true, snapshot: {}, samples: [], lightResult: undefined },
-          `正在自动重连（${event.attempt}/5），${event.delay} 秒后重试，可取消。`);
+          `${event.delay} 秒后重连（${event.attempt}/5）`);
         break;
       case 'status':
         if (state.snapshot.monitorRequested && !event.monitorRequested && event.state?.mode === 'local') {
-          state = log(state, '设备已退出监控，恢复本地控制。');
+          if (state.notice !== commands.local) state = log(state, commands.local);
         }
         {
           const ms = event.diagnostics?.lastRoundTripMs;
@@ -125,8 +126,8 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
         state = log({ ...state, busy: false }, event.ok
           ? event.command === 'inspect-wireless' ? pairingStatusText[event.pairingState ?? 'unknown'] ?? pairingStatusText.unknown
             : event.command === 'pair' ? '无线配对已保存。'
-            : event.command === 're-pair' ? '重新配对成功，旧配对凭据已失效。'
-            : ['find-wireless', 'relocate-wireless'].includes(event.command!) ? `已验证原设备并保存当前地址：${event.port}，无需重新配对。` : '无线设备身份验证通过。'
+            : event.command === 're-pair' ? '已重新配对，原配对已失效。'
+            : ['find-wireless', 'relocate-wireless'].includes(event.command!) ? `设备地址已更新为 ${event.port}，无需重新配对。` : '无线设备身份验证通过。'
           : event.error!);
         break;
       case 'update-error':
@@ -138,8 +139,8 @@ export function applyEvents(state: State, events: WorkerEvent[]): State {
         break;
       case 'disconnected':
         state = log({ ...state, connected: false, busy: false, reconnecting: false, snapshot: {}, samples: [], lightResult: undefined },
-          state.connectionError ? state.notice : event.releaseConfirmed ? event.monitorOff ? '已断开，设备确认监控输出关闭。' : '已断开，设备确认释放控制。'
-            : '连接已关闭，未收到释放确认；设备由既有租约规则回退。');
+          state.connectionError ? state.notice : event.releaseConfirmed ? event.monitorOff ? '连接已断开，监控灯效已关闭' : '已断开连接'
+            : '连接已断开，暂时无法确认设备是否已停止受控。');
         break;
     }
   }
@@ -213,13 +214,13 @@ export function useDevice() {
       setState(value => applyEvents({ ...value, ready: true, demo: info.demo, ports: info.ports,
         transport: saved?.transport, endpoint: saved?.port,
         settings: { root: info.root, bindings: info.bindings, port: saved?.transport === 'usb' ? saved.port : info.ports.length === 1 ? info.ports[0].device : '' },
-        notice: info.demo ? '演示模式：仅操作模拟设备。' : '请选择 USB 串口或已配对的 Wi-Fi 设备进行连接。' }, reply.events));
+        notice: info.demo ? '演示模式：仅操作模拟设备。' : '选择 USB 或 Wi-Fi，连接 Omi。' }, reply.events));
       if (saved?.enabled) {
         if (saved.transport === 'wifi' || info.ports.some(port => port.device === saved.port)) {
           setState(value => ({ ...value, busy: true, notice: '正在连接上次使用的设备…' }));
           void request(saved.transport === 'wifi' ? 'connect-wireless' : 'connect', { port: saved.port, root: info.root, bindings: info.bindings })
             .catch(error => setState(value => log({ ...value, busy: false }, String(error))));
-        } else report('上次使用的 USB 串口未找到，请插入设备后手动连接。');
+        } else report('找不到上次的 USB 设备。请插好数据线，再点「连接设备」。');
       }
       void poll();
     }).catch(error => { if (!disposed) report(String(error)); });

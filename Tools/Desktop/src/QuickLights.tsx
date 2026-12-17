@@ -112,7 +112,7 @@ export function QuickLights({ device, light, change, edited, navigate, adjust, a
       disabled={(!editable && !adjusting) || !limit} commit={adjust} />
     <div className="quick-footer">
       {monitoring ? '监控中，切回本地后可调灯' : adjusting ? '正在调节亮度…' : pending && editable ?
-        <button className="apply-quick" onClick={() => apply()}>应用灯光设置</button> :
+        <button className="apply-quick" onClick={() => apply()}>应用灯光</button> :
         light.effect === 'rainbow' ? '彩虹自动变色' : light.effect === 'off' ? '关闭灯光' : light.color}
       <button className="detail-link" onClick={() => navigate('lights')}>灯效详情<ChevronRight16Regular /></button>
     </div>
