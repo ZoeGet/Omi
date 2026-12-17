@@ -6,7 +6,7 @@
 
 本项目面向 PCB_1。日常使用和发布选 `omi`，开发排障选 `omi-debug`。两者使用同一块 ESP32-S3-WROOM-1-N16R8 板、16 MB Flash、8 MB OPI PSRAM 和同一分区表。`esp32-s3-devkitc-1` 是 PlatformIO 板型标识。其他板需要先核对引脚、外设、供电和内存模式。
 
-两版均有时钟与温湿度、电量估算、Function 键切页和配对、USB 与 Wi-Fi 控制、任务卡和每周剩余额度、灯光回读及五状态监控灯效。均使用 RMT 驱动 15 颗 LED，开机熄灯，默认亮度为 50%（档位 16），上限为 100%（档位 32）。正式版支持持续点亮，诊断版首次点亮后 600 秒自动关灯。
+两版均有时钟与温湿度、电量估算、Function 键切页和配对、USB 与 Wi-Fi 控制、任务卡和每周剩余额度、灯光回读及五状态监控灯效。均使用 RMT 驱动 15 颗 LED，首屏显示后自动点亮 50% 亮度的彩虹（档位 16），无需连接电脑，上限为 100%（档位 32）。正式版支持持续点亮，诊断版首次点亮后 600 秒自动关灯。
 
 | 项目 | 工具链版本 |
 | --- | --- |
@@ -37,7 +37,7 @@
 
 | 记录 | 使用方法 |
 | --- | --- |
-| `[BOOT] firmware=omi` 或 `firmware=omi-debug` | 两版均输出 `boot=off` 和 `cap=16`。正式版输出 `timer=disabled`，诊断版计时任务就绪时输出 `timer=ready limit_ms=600000` |
+| `[BOOT] firmware=omi` 或 `firmware=omi-debug` | 两版均输出 `boot=rainbow brightness=16` 和 `cap=32`。正式版输出 `timer=disabled`，诊断版计时任务就绪时输出 `timer=ready limit_ms=600000` |
 | `[Function]` | 短按切换 `page=tasks` 和 `page=dashboard`。联网后长按约 3 秒打开六位码配对页，短按取消 |
 | `[SYS]`、`[NET]`、`[PROTO]` | 检查心跳、网络状态、各段最长耗时及串口通信。系统日志使用 UART0，避免与 USB 协议争用 |
 | `[PWR]`、`[BAT-STATE]`、`[BAT-CAL]` | 查看供电状态、电池采样和滤波，见[电源说明](#pcb_1-电源信号) |

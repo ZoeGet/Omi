@@ -11,7 +11,7 @@
 
 `omi`（默认）和 `omi-debug` 均支持 USB 任务与灯光控制、20 ms 短信号过滤、Function 键配对、认证 WSS、`lightOutput` 和 `weeklyQuota`。USB 有效监控优先，释放后可由无线接续。诊断版多出的串口日志保持独立，不改变协议。
 
-主机根据 `welcome.body` 选择功能。两版固件均开机熄灯、默认亮度 50%（档位 16），最高 100%（档位 32）。握手和心跳中的 `localPreset` 是设备保存的本地灯效，实际发光指令见 `lightOutput`。`omi` 支持持续点亮，`omi-debug` 从首个非黑帧起 600 秒后自动关灯。
+主机根据 `welcome.body` 选择功能。两版固件开机均自动点亮彩虹，亮度为 50%（档位 16），最高 100%（档位 32）。握手和心跳中的 `localPreset` 是设备保存的本地灯效，实际发光指令见 `lightOutput`。`omi` 支持持续点亮，`omi-debug` 从首个非黑帧起 600 秒后自动关灯。
 
 ## 传输与信封 / Transport and envelope
 
@@ -109,6 +109,8 @@ snapshot 正文包含：
 | `effect` / `red` / `green` / `blue` / `brightness` | 生效灯效、基础 RGB 和限亮后的全局亮度。彩虹没有固定颜色，RGB 置零。呼吸暗帧保留灯效。关灯时灯效为 `off`，RGB 和亮度均为零 |
 | `reason` | `active`、`boot`、`manual`、`profile`、`disconnect`、`zero-brightness`、`black` 或 `timeout` |
 | `remainingSeconds` | `omi` 始终为 −1。`omi-debug` 计时前为 −1，计时中为向上取整的剩余秒数，超时锁定为 0。调光不重置计时。握手未标明版本时，桌面端根据正数剩余秒数显示倒计时 |
+
+开机彩虹回读为 `owner=local`、`source=none`、`reason=active`、`effect=rainbow`、`brightness=16`。诊断版未接收本地命令就到期时，来源仍为 `none`，关灯原因为 `timeout`。旧版开机熄灯的回读仍可识别。
 
 读取忙、RMT 不可用或关灯操作进行中时，`lightOutput` 为 `null`。主机清除显示值，等待新心跳。桌面端记录电脑接收时间 `lightOutputAt`，单位为 Unix 毫秒。
 
