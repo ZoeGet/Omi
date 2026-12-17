@@ -43,6 +43,17 @@ std::atomic<bool> started{false};
 std::atomic<int> liveSocket{-1};
 std::atomic<bool> closeQueued{false};
 std::atomic<bool> pairingRequested{false};
+#if OMIPET_PCB1_WIRELESS
+std::atomic<bool> cancelRequested{false};
+bool windowShown = false;
+uint64_t noticeUntil = 0;
+
+//  主循环以非阻塞提示覆盖当前页，不修改用户选中的页面 / Show a nonblocking notice without changing the selected page
+void notifyPairing(const char* message) {
+  OmiPetUi::setPairingNotice(message);
+  noticeUntil = message ? nowMs() + 2000 : 0;
+}
+#endif
 std::atomic<uint32_t> deadlineMs{0};
 uint8_t certificate[1024], privateKey[256], pin[32], dailyKey[32];
 mbedtls_x509_crt tlsCertificate;
@@ -262,6 +273,10 @@ esp_err_t handleMessage(httpd_req_t* req, Peer& peer, cJSON* request) {
     if (boot.advance(nowMs()) != WindowState::InProgress || !decode(request, "proof", received, 32, proofSize) ||
         proofSize != 32 || !pairingConfirmation(peer.key, 'C', peer.digest, pin, expected) ||
         !fixedTimeEqual(expected, received, 32)) return ESP_FAIL;
+#if OMIPET_PCB1_WIRELESS
+    //  写入开始前再次检查撤销请求，已提交的绑定不回滚 / Honor cancellation before the write, never roll back a committed binding
+    if (cancelRequested.load() || WiFi.status() != WL_CONNECTED) return ESP_FAIL;
+#endif
     const bool replacing = paired;
     const bool stored = replacing ? replacePairingCredential(peer.key, pin, dailyKey) : savePairingCredentialOnce(peer.key, pin);
     uint8_t storedPin[32];
@@ -327,7 +342,7 @@ esp_err_t websocketHandler(httpd_req_t* req) {
 }
 
 bool startService() {
-  uint8_t storedPin[32];
+  uint8_t storedPin[32] = {};
   auto credential = loadPairingCredential(dailyKey, storedPin);
   size_t certSize = 0, keySize = 0;
   auto identity = loadTlsIdentity(certificate, sizeof(certificate), &certSize, privateKey, sizeof(privateKey), &keySize, pin);
@@ -380,16 +395,39 @@ void startTask(void*) {
 }
 }  //  私有服务状态 / Private service state
 
+#if OMIPET_PCB1_WIRELESS
+bool pairingActive() {
+  return windowShown || pairingRequested.load() || cancelRequested.load();
+}
+
+void cancelWirelessPairing() {
+  if (!pairingActive()) return;
+  cancelRequested = true;
+  pairingRequested = false;
+}
+#endif
+
 bool requestWirelessPairing() {
   if (WiFi.status() != WL_CONNECTED || !started.load()) {
+#if OMIPET_PCB1_WIRELESS
+    notifyPairing(WiFi.status() != WL_CONNECTED ? "请先连接 Wi-Fi" : "配对未就绪  请稍后重试");
+#endif
     Serial.println("[PAIR] open=0 reason=offline-or-not-ready");
     return false;
   }
+#if OMIPET_PCB1_WIRELESS
+  if (pairingActive()) return false;
+  notifyPairing("正在准备配对");
+#endif
   pairingRequested = true;
   return true;
 }
 
 void updateWirelessPairing(bool connected) {
+#if OMIPET_PCB1_WIRELESS
+  if (noticeUntil && nowMs() >= noticeUntil && !pairingRequested.load()) notifyPairing(nullptr);
+  if (!connected && pairingActive()) cancelWirelessPairing();
+#endif
   static bool attempted = false;
   if (connected && !attempted) {
     attempted = true;
@@ -404,20 +442,49 @@ void updateWirelessPairing(bool connected) {
   }
   if (xSemaphoreTake(mutex, 0) != pdTRUE) return;
   bool openFailed = false;
+#if OMIPET_PCB1_WIRELESS
+  const bool cancelled = cancelRequested.load() && !(windowShown && boot.state() == WindowState::Paired);
+  if (cancelled) boot.cancel();
+  cancelRequested = false;
+#endif
   if (!connected) pairingRequested = false;
   if (connected && liveSocket.load() < 0 && pairingRequested.exchange(false)) {
     openedAt = nowMs();
     const bool opened = boot.openByRequest(openedAt, randomWord, nullptr);
     openFailed = !opened;
+#if OMIPET_PCB1_WIRELESS
+    Serial.printf("[PAIR] open=%u source=key1 paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
+#else
     Serial.printf("[PAIR] open=%u source=voice paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
+#endif
   }
-  boot.advance(nowMs());
+  const auto now = nowMs();
+  boot.advance(now);
   char code[7] = {};
   const char* visible = connected ? boot.visibleCode() : nullptr;
   if (visible) std::memcpy(code, visible, sizeof(code));
-  const uint64_t remaining = nowMs() < openedAt + kPairingValidityMs ? openedAt + kPairingValidityMs - nowMs() : 0;
+  const uint64_t remaining = now < openedAt + kPairingValidityMs ? openedAt + kPairingValidityMs - now : 0;
+#if OMIPET_PCB1_WIRELESS
+  const auto state = boot.state();
+#endif
   xSemaphoreGive(mutex);
+#if OMIPET_PCB1_WIRELESS
+  if (cancelled) {
+    Serial.printf("[PAIR] cancelled=1 online=%u\n", connected);
+    notifyPairing(connected ? nullptr : "请先连接 Wi-Fi");
+  } else if (openFailed) {
+    notifyPairing("配对未就绪  请稍后重试");
+  } else if (code[0] && !windowShown) {
+    notifyPairing(nullptr);
+  } else if (!code[0] && windowShown) {
+    notifyPairing(state == WindowState::Paired ? "配对成功" :
+                  state == WindowState::Locked ? "尝试次数过多" : "配对码已失效");
+  }
+  if (!code[0] && !windowShown) return;
+  windowShown = code[0] != 0;
+#else
   if (openFailed) OmiPetUi::setVoiceStatus("PAIR UNREADY");
+#endif
   OmiPetUi::setPairingCode(code[0] ? code : nullptr, (remaining + 999) / 1000, WiFi.localIP().toString().c_str());
 }
 }  //  配对命名空间 / Pairing namespace

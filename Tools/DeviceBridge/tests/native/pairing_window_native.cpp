@@ -173,4 +173,21 @@ int main() {
   assert(random.position == 0 && requested.visibleCode() == nullptr);
   assert(!unreadableIdentity.openByRequest(0, nextRandomWord, &random));
   std::cout << "PASS explicit_local_request_opens_fresh_code_without_reboot_and_random_failure_closes\n";
+
+  OmiPetPairing::PairingBoot key;
+  assert(key.onBoot(StoredIdentityState::Present) && !key.visibleCode());
+  random = RandomSequence{{123U, 456U, 789U}, 3, 0};
+  assert(key.openByRequest(0, nextRandomWord, &random));
+  key.cancel();
+  assert(!key.visibleCode() && !key.beginAttempt(1));
+  assert(key.openByRequest(2, nextRandomWord, &random) && key.beginAttempt(3));
+  key.cancel();
+  assert(!key.finishAttempt(true, 4) && key.state() == WindowState::Closed);
+  assert(key.openByRequest(5, nextRandomWord, &random));
+  assert(std::string(key.visibleCode()) == "000789" && key.attempts() == 0);
+  key.invalidateIdentity();
+  key.cancel();
+  random = RandomSequence{{111111U}, 1, 0};
+  assert(!key.openByRequest(6, nextRandomWord, &random) && !random.position);
+  std::cout << "PASS cancel_invalidates_open_and_pending_codes_without_unlocking_unknown_identity\n";
 }

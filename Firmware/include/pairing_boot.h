@@ -75,10 +75,15 @@ class PairingBoot {
     return tryOpen(nowMs, true, true, true, randomWord, context);
   }
 
-  void invalidateIdentity() {
-    eligible_ = false;
+  //  撤销临时配对码，保留原绑定和再次开窗资格 / Revoke the temporary code without changing the stored binding or eligibility
+  void cancel() {
     window_.close();
     eraseCode();
+  }
+
+  void invalidateIdentity() {
+    eligible_ = false;
+    cancel();
   }
 
   bool beginAttempt(uint64_t nowMs) {
