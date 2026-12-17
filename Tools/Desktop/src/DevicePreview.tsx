@@ -1,9 +1,10 @@
 import { brightnessText } from './brightness';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowExpand20Regular, Dismiss20Regular } from '@fluentui/react-icons';
+import { useEffect, useState } from 'react';
 import { LightStrip, type Device } from './Surface';
 import type { LightDraft } from './LocalLights';
 import { lightColor } from './MonitorLights';
+
+const pad = (n: number) => String(n).padStart(2, '0');
 
 function ClockFace({ device, status, draft }: { device: Device; status: string; draft?: LightDraft }) {
   const [now, setNow] = useState(() => new Date());
@@ -15,45 +16,32 @@ function ClockFace({ device, status, draft }: { device: Device; status: string; 
   const monitoring = !draft && connected && snapshot.monitorRequested;
   const live = connected && snapshot.state;
   const quota = live && snapshot.state?.monitorOutput === 'connected' ? snapshot.weeklyQuota : null;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return <div className="lcd-face" role="img" aria-label="设备示意图，时钟采用电脑时间">
-    <div className="lcd-line"><strong>Omi</strong>
-      {device.demo ? '演示模式' : live ? device.transport === 'wifi' ? 'Wi-Fi 已连接' : 'USB 已连接' : '等待连接'}
-    </div>
-    <div className="lcd-body">
-      <svg viewBox="0 0 66 60" aria-hidden="true">
-        <rect width="66" height="60" rx="17" fill="#192532"/>
-        <g fill="#52ebd4"><rect x="15" y="17" width="8" height="15" rx="4"/><rect x="43" y="17" width="8" height="15" rx="4"/></g>
-        <path d="M28 40q5 6 10 0" fill="none" stroke="#52ebd4" strokeWidth="3" strokeLinecap="round"/>
-      </svg>
-      <div className="lcd-time"><strong>{pad(now.getHours())}:{pad(now.getMinutes())}</strong>
-        {now.getFullYear()}/{pad(now.getMonth()+1)}/{pad(now.getDate())}</div>
-      <div className="lcd-status">
-        <span>{monitoring ? 'Codex 监控' : '控制状态'}</span><strong>{status}</strong>
-        <span>{monitoring ? '每周限额·剩余' : draft ? '预览亮度' : '设备亮度'}</span>
-        <strong>{monitoring ? (quota?.remaining ?? '--') + '%' : draft ? brightnessText(draft.effect === 'off' ? 0 : draft.brightness, snapshot.brightnessLimit) : live && snapshot.lightOutput ? brightnessText(snapshot.lightOutput.brightness, snapshot.brightnessLimit) : '—'}</strong>
-      </div>
-    </div>
-  </div>;
+  const date = `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())} 周${'日一二三四五六'[now.getDay()]}`;
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const connection = device.demo ? '演示模式' : live ? device.transport === 'wifi' ? 'Wi-Fi' : 'USB' : '';
+  const light = draft ?? (live ? snapshot.lightOutput : null);
+  const level = light ? brightnessText(light.effect === 'off' ? 0 : light.brightness, snapshot.brightnessLimit) : '';
+  const detail = monitoring ? `每周限额·剩余 ${quota?.remaining ?? '--'}%`
+    : [draft ? '预览亮度' : status, level].filter(Boolean).join(' ');
+  const link = monitoring ? [connection, status].filter(Boolean).join(' · ')
+    : live && !device.demo ? `${connection} 已连接` : connection;
+  return <svg className="lcd-face" viewBox="0 0 428 142" preserveAspectRatio="none"
+    role="img" aria-label={`橘子设备示意图，电脑时间 ${date} ${time}，${link} ${detail}`}>
+    <text x="105" y="28" fontSize="16">{date}</text>
+    <text x="110" y="99" className="lcd-time">{time}</text>
+    <text x="106" y="128" fontSize="18" className="lcd-status">{detail}</text>
+    <text x="405" y="22" fontSize="16" textAnchor="end">{link}</text>
+  </svg>;
 }
 
 export function DevicePreview({ device, status, preview, editing }: { device: Device; status: string; preview?: LightDraft; editing?: boolean }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const { connected, snapshot } = device;
   const output = !editing && connected && snapshot.state && snapshot.lightOutput;
-  const model = <div className="omi-model">
-    {output ? <LightStrip diffuse color={lightColor(output)} effect={output.effect} brightness={output.brightness} />
-      : preview ? <LightStrip diffuse {...preview} /> : <LightStrip diffuse color="#ffffff" off />}
-    <div className="omi-lcd"><ClockFace device={device} status={status} draft={editing ? preview : undefined} /></div>
-  </div>;
-  const [expanded, setExpanded] = useState(false);
   return <div className="omi-scene">
-    <button className="zoom-model" aria-label="放大设备预览" onClick={() => { setExpanded(true); dialog.current?.showModal(); }}><ArrowExpand20Regular /></button>
-    {!expanded && model}
-    <dialog ref={dialog} className="model-dialog" aria-label="设备预览" onClose={() => setExpanded(false)}>
-      <button className="zoom-model" aria-label="关闭预览" onClick={() => dialog.current?.close()}><Dismiss20Regular /></button>
-      {expanded && model}
-      <p>预览使用电脑时间。{preview ? '这里显示正在编辑的灯效。' : '灯效按设备上次报告的状态显示。'}</p>
-    </dialog>
+    <div className="omi-model">
+      {output ? <LightStrip diffuse color={lightColor(output)} effect={output.effect} brightness={output.brightness} />
+        : preview ? <LightStrip diffuse {...preview} /> : <LightStrip diffuse color="#ffffff" off />}
+      <div className="omi-lcd"><ClockFace device={device} status={status} draft={editing ? preview : undefined} /></div>
+    </div>
   </div>;
 }

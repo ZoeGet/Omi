@@ -60,7 +60,7 @@ button:disabled { cursor:not-allowed; }
 .window-bar .drag-caption { overflow:hidden; width:0; height:0; }
 .window-bar button { height:34px; width:35px; }
 .window-bar button:hover { background:var(--track); }
-.popup,.model-dialog { color:var(--text); background:var(--bg); width:min(500px,85vw); padding:25px; border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 70px #09163225; }
+.popup { color:var(--text); background:var(--bg); width:min(500px,85vw); padding:25px; border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 70px #09163225; }
 dialog::backdrop { background:#12172d52; }
 .popup .query { width:100%; padding:11px; border:1px solid var(--line); border-radius:6px; margin-bottom:10px; color:inherit; background:var(--surface); }
 .popup .destination { border-radius:6px; gap:10px; width:100%; padding:11px; }
@@ -85,10 +85,6 @@ section,.card,.detail-stack,.profile-list,.profile-editor,.pairing-grid>* { min-
 [data-theme=dark] .omi-scene { background:#272a36; }
 .omi-scene:before,.omi-scene:after { content:''; position:absolute; bottom:5%; width:84%; height:40%; border-radius:50%; border:1px solid #afb4d03b; transform:rotate(-5deg); z-index:-1; }
 .omi-scene:after { width:104%; bottom:0; height:50%; border-style:dashed; }
-.omi-scene .zoom-model { position:absolute; right:10px; top:10px; z-index:1; background:var(--bg); width:30px; height:30px; border-radius:8px; display:grid; place-items:center; }
-.zoom-model svg { width:16px; }
-.model-dialog { width:min(85vw,850px); text-align:center; padding:70px 16px 24px; }
-.model-dialog p { margin-top:65px; color:var(--muted); }
 .device-meta { display:grid; grid-template-columns:1.2fr 1fr .88fr; margin-top:18px; font-size:12px; color:var(--muted); }
 .device-meta div+div { padding-left:16px; border-left:1px solid var(--line); }
 .device-meta b { display:block; margin-top:5px; font-size:13px; color:var(--text); font-weight:600; }

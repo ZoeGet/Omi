@@ -11,7 +11,6 @@
   border-radius:9% / 18%; background:linear-gradient(138deg,#fff,#f3f6ff 54%,#e3e8f3);
   box-shadow:inset 2px 2px 2px white,inset -1px -2px 4px #b9c3db,0 2px #d6dce6,0 5px #c9d0de,0 8px #bcc5d9,0 10px #b1bace,0 13px #abb5c8,0 16px #a2aec3,0 18px 2px #929dba,0 20px 4px #36487036,4px 27px 28px #344b782b;
 }
-.model-dialog .omi-model { width:72%; margin:auto; }
 .opal-strip {
   position:absolute; left:8%; top:9%; width:84%; height:14%; overflow:hidden;
   border-radius:100px; background:#f6f9ff;
@@ -23,20 +22,16 @@
   background:linear-gradient(#ffffff1c,transparent 48%,#ffffff14);
   box-shadow:inset 0 1px 3px #3248702b,inset 0 -1px 1px #43587a1a;
 }
-.omi-lcd { position:absolute; inset:29% 7% 9%; border-radius:4% / 12%; container-type:inline-size; background:linear-gradient(148deg,#19212c,#080d15 48%,#12161f); box-shadow:0 1px 1px #fff,0 -2px 2px #4c4b47,0 0 0 2px #b2b7c0; }
-.lcd-face {
-  display:grid; height:100%; grid-template-rows:24% 1fr; padding-inline:4%; white-space:nowrap;
-  color:#ccdbed; font-size:3.65cqw; line-height:1.18;
+.omi-lcd {
+  position:absolute; inset:29% 7% 9%; border-radius:4% / 12%; overflow:hidden;
+  background:#ffcf5b url('./orange-clock.svg') center / 100% 100% no-repeat;
+  box-shadow:0 1px 1px #fff,0 -2px 2px #4c4b47,0 0 0 2px #b2b7c0;
 }
-.lcd-line { display:flex; align-items:center; justify-content:space-between; color:#5de7d0; border-bottom:1px solid #314053; }
-.lcd-face strong { color:#f4f8ff; font-weight:600; }
-.lcd-line strong::before { content:''; display:inline-block; width:.4em; height:.4em; background:#47edd4; margin-right:.4em; vertical-align:middle; }
-.lcd-body { display:grid; grid-template-columns:16% 43% 41%; align-items:center; }
-.lcd-time { text-align:center; letter-spacing:.045em; }
-.lcd-time strong { display:block; font-size:12cqw; line-height:1.34; letter-spacing:-.04em; }
-.lcd-status { display:grid; padding-left:4cqw; border-left:1px solid #314053; gap:.4cqw; }
-.lcd-status strong { font-size:4.4cqw; }
-.lcd-status strong+span { margin-top:.65cqw; }
+.lcd-face {
+  display:block; width:100%; height:100%; fill:#352123; text-anchor:middle;
+  font-family:"Segoe UI","Microsoft YaHei UI",sans-serif; font-weight:600; font-variant-numeric:tabular-nums;
+}
+.lcd-time { font-size:75px; font-weight:700; stroke:#352123; stroke-width:3px; stroke-linejoin:round; }
 .connection-dock button,.dock-picker {
   display:flex; justify-content:center; align-items:center; gap:8px; border-radius:6px; padding:0 9px;
   color:var(--muted); font:inherit; height:40px; white-space:nowrap; background:transparent; border:0;

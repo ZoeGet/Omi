@@ -68,18 +68,25 @@ describe('USB desktop', () => {
     } }));
     expect(screen.getByText('彩虹 · 50%')).toBeTruthy();
     expect(screen.getByRole('slider', {name:'灯光亮度'}).getAttribute('aria-valuetext')).toBe('50%');
-    expect(document.querySelector('.lcd-status')?.textContent).toContain('50%');
+    const preview = () => screen.getByRole('img', { name: /橘子设备示意图/ });
+    expect(preview().getAttribute('aria-label')).toContain('本地灯光 50%');
+    expect(screen.queryByRole('button', { name: '放大设备预览' })).toBeNull();
     await user.click(screen.getByRole('button', {name:'灯光与灯效'}));
     expect(screen.getByText('亮度 50%')).toBeTruthy();
+    expect(preview().getAttribute('aria-label')).toContain('预览亮度 50%');
+    expect(screen.queryByRole('button', { name: '放大设备预览' })).toBeNull();
+    fireEvent.change(screen.getByRole('slider', { name: '灯光亮度' }), { target: { value: 32 } });
+    expect(preview().getAttribute('aria-label')).toContain('预览亮度 100%');
     expect(document.body.textContent).not.toMatch(/\d+\s*\/\s*(255|32)/);
   });
   it('shows live session titles only during monitoring and keeps rule editing separate', async () => {
     render(<App />);
-    const user = await connect({ ...monitor(), activeSessions: [
+    const user = await connect({ ...monitor(), weeklyQuotaSupported: true, weeklyQuota: { remaining: 0, resetsAt: null }, activeSessions: [
       {title:'检查灯光', status:'working', updatedAt:null},
       {title:'更新页面', status:'waitingApproval', updatedAt:'2026-12-17T03:00:00Z'},
     ], diagnostics:{lastRoundTripMs:14} });
     expect(await screen.findByText('检查灯光')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /橘子设备示意图/ }).textContent).toContain('每周限额·剩余 0%');
     expect(screen.getByText('更新页面')).toBeTruthy();
     expect(screen.getByRole('img',{name:/最近往返时间/})).toBeTruthy();
     expect(screen.queryByText(/PCB_1/)).toBeNull();
