@@ -345,12 +345,12 @@ class MonitorSetup:
             if marker.get("installationId") != receipt["installationId"]:
                 return dict(result, state="awaiting-event", message=(
                     "Codex 版本目录已自动更新。请在 Codex 审查并信任新 Omi Hook；若未出现，请重新加载配置或重启 Codex，再执行一次普通工具操作。"
-                    if receipt.get("automaticUpdate") else "已配置，等待信任和新事件；安装成功不代表 Hook 已受信任。"))
+                    if receipt.get("automaticUpdate") else "组件已安装。请在 Codex 里检查 Omi Hook，确认后再运行一次任务。"))
             result["hookReceived"] = True
             view = LifecycleReader(self.root, self.root / "host-bindings.json", max_age_seconds=30)()
             if any(e.get("sessionId") == marker.get("sessionId") and e.get("hostProcessState") == "running"
                    and e.get("reason") == "observed-lifecycle" for e in view["sessions"]):
-                return dict(result, state="ready", message="已收到真实事件，Codex 宿主关联正常。")
-            return dict(result, state="awaiting-binding", message="采集器已收到事件，等待新的工具事件确认宿主关联；请让 Codex 执行一个普通操作后重新检测。")
+                return dict(result, state="ready", message="已收到 Codex 的状态更新")
+            return dict(result, state="awaiting-binding", message="还需要确认是哪一个 Codex。让它列出项目文件，再点「重新检查」。")
         except (OSError, ValueError, KeyError, TypeError) as error:
             return dict(result, state="error", message=str(error))

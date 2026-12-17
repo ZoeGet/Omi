@@ -165,11 +165,11 @@ class Backend:
                 except Exception:
                     #  网络异常可能包含对端内容，不把原始异常或配对码写入操作记录 / Network errors may contain peer data; never log raw exceptions or pairing codes
                     self.events.put(dict(kind="pairing", ok=False, command=action, port=address,
-                        error=("重新配对尚未确认。若提交后断开，请先验证连接并保留原记录。需要新码时，在联网的 PCB_1 无线版上长按 KEY1 约 3 秒，再核对屏幕地址和六位码。"
+                        error=("配对还没确认。请保留原记录，先点「验证连接」。需要新码时，等 Omi 联网后长按 Function 约 3 秒。"
                                if action == "re-pair" else "无法检测设备配对状态：请确认 IP、局域网互通及设备在线，并退出其他电脑的 Omi。检测失败不代表设备未绑定。"
                                if action == "inspect-wireless" else "未能在当前网络验证原设备。原配对记录已保留；请确认设备在线、没有其他电脑占用连接、网络未开启客户端隔离，再重试或手动更新地址。"
                                if action in ("find-wireless", "relocate-wireless") else
-                               "无线验证未完成：已配对设备换网后，请点击重新查找设备；首次配对请核对地址和六位码。")))
+                               "无线验证未完成：已配对设备换网后，请点击重新查找；首次配对请核对地址和六位码。")))
                 finally:
                     self.pairing_socket = None
             self.busy = True

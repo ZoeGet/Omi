@@ -52,7 +52,7 @@ impl Process {
             .map_err(|e| format!("设备后台通信失败：{e}"))?;
         let mut reply = String::new();
         if self.output.read_line(&mut reply).map_err(|e| e.to_string())? == 0 {
-            return Err("设备后台已退出，请关闭程序后重试。".into());
+            return Err("设备服务已停止，请重新打开 Omi。".into());
         }
         serde_json::from_str(&reply).map_err(|_| "设备后台返回了无效消息。".into())
     }
@@ -74,7 +74,7 @@ impl Backend {
     fn call(&self, message: Value) -> Result<Value, String> {
         let mut process = self.process.lock().map_err(|_| "设备后台不可用。")?;
         if self.closing.load(Ordering::SeqCst) {
-            return Err("正在释放设备连接…".into());
+            return Err("正在断开连接…".into());
         }
         if process.is_none() {
             *process = Some(Process::start()?);
@@ -115,7 +115,7 @@ fn exit_app(app: &tauri::AppHandle) {
         return;
     }
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_title("Omi · 正在释放设备连接…");
+        let _ = window.set_title("Omi · 正在断开连接…");
     }
     let app = app.clone();
     std::thread::spawn(move || {
@@ -132,7 +132,7 @@ fn window_control(window: tauri::WebviewWindow, action: String, behavior: Option
     }
     let app = window.app_handle();
     if app.state::<Backend>().closing.load(Ordering::SeqCst) {
-        return Err("正在释放设备连接…".into());
+        return Err("正在断开连接…".into());
     }
     let state = app.state::<WindowBehavior>();
     match action.as_str() {
