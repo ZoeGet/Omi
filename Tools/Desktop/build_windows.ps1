@@ -39,7 +39,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Tauri build failed" }
     New-Item -ItemType Directory -Path $releaseDirectory | Out-Null
     Copy-Item -LiteralPath $helperDirectory -Destination $releaseDirectory -Recurse -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/target/release/omipet-ui-pilot.exe") `
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/target/release/omi-desktop.exe") `
         -Destination (Join-Path $releaseDirectory "Omi.exe") -Force
     Copy-Item -LiteralPath $helperDirectory -Destination (Join-Path $PSScriptRoot "src-tauri/target/release") -Recurse -Force
     foreach ($name in @($notes, "QUICK_START.md", "README.md", "RELEASE_NOTES_V1.0.1.md", "RELEASE_NOTES_V1.0.md", "THIRD_PARTY_NOTICES.md")) {

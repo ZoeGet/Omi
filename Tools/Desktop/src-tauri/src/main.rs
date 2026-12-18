@@ -205,7 +205,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("OmiPet failed to start")
+        .expect("Omi failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if !app.state::<Backend>().closing.load(Ordering::SeqCst) {
