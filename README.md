@@ -91,7 +91,7 @@ PCB_1 使用 **ESP32-S3-WROOM-1-N16R8**、NV3007 `142×428` LCD、AHT20、15 颗
 | --- | --- |
 | [原理图 PDF](Hardware/Schematic/Omi_Schematic.pdf) | 查看参考样板的电路连接 |
 | [焊接照片](Hardware/Images/Welding.jpg) | 查看元件布局和安装方向 |
-| [前壳 STEP](Hardware/Enclosure/Frontcover.STEP)、[后壳 STEP](Hardware/Enclosure/Backcover.STEP) | 查看外壳模型，装配与加工尺寸需自行复核 |
+| [前壳 STEP](Hardware/Enclosure/Omi_Front.step)、[后壳 STEP](Hardware/Enclosure/Omi_Back.step) | 查看外壳模型，装配与加工尺寸需自行复核 |
 
 <details>
 <summary>查看参考样板焊接照片</summary>
