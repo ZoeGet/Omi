@@ -419,7 +419,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(samples[-1]["delta"], dict(link_losses=0, filtered_link_gaps=1))
         self.assertEqual(health.report["lastProtocolCounters"]["filtered_link_gaps"], 5)
 
-    def test_pcb1_health_and_legacy_monitor_lines(self):
+    def test_system_heartbeat_and_legacy_monitor_lines(self):
         health = Health(4096)
         health.feed(b"[SYS] alive ms=35786 wi")
         self.assertFalse(health.healthy)

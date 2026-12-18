@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-import time
 import unittest
 
 
@@ -19,7 +18,7 @@ OTHER = dict(pid=124, creationTime100ns="457", imagePath="C:\\Programs\\Codex\\c
 
 class HostBindingSidecarTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="omipet-sidecar-test-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="omi-sidecar-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.config = dict(enabled=True, allowedImages=[IDENTITY["imagePath"]], maxSessions=16)
@@ -38,19 +37,7 @@ class HostBindingSidecarTests(unittest.TestCase):
                       lock=collector.monitor_lock, save=collector.atomic_json)
 
     def collect(self, payload):
-        original = collector.timestamp
-        captured = []
-        def stamp():
-            observed_monotonic_ns = time.monotonic_ns()
-            value = original()
-            captured.append((value, observed_monotonic_ns))
-            return value
-        collector.timestamp = stamp
-        try:
-            collector.collect(self.root, payload)
-        finally:
-            collector.timestamp = original
-        return captured[-1]
+        return collector.collect(self.root, payload)
 
     def bindings(self):
         return json.loads((self.root / "host-bindings.json").read_text(encoding="utf-8"))

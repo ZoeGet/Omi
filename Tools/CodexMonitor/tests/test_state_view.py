@@ -141,7 +141,7 @@ class StateViewTests(unittest.TestCase):
                 self.evaluate(session(), budget=budget)
 
     def test_missing_corrupt_and_read_only_files(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-view-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-view-test-") as directory:
             root = Path(directory)
             self.assertEqual(view.read_view(root, now=NOW)["sourceState"], "missing")
             path = root / "snapshot.json"
@@ -154,7 +154,7 @@ class StateViewTests(unittest.TestCase):
             self.assertEqual(before, after)
 
     def test_bound_process_checks_only_demote_matching_sessions(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-bound-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-bound-test-") as directory:
             root = Path(directory)
             data = snapshot(session("waitingApproval"), session("working", session_id="b"))
             (root / "snapshot.json").write_text(json.dumps(data), encoding="utf-8")
@@ -168,7 +168,7 @@ class StateViewTests(unittest.TestCase):
             self.assertEqual((root / "snapshot.json").read_bytes(), before)
 
     def test_running_process_cannot_bypass_missing_policy_or_expired_observation(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-bound-policy-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-bound-policy-test-") as directory:
             root = Path(directory)
             (root / "snapshot.json").write_text(json.dumps(snapshot(session("idle", age=100))), encoding="utf-8")
             bindings = dict(schema=1, sessions={"a": "running"})
@@ -179,7 +179,7 @@ class StateViewTests(unittest.TestCase):
                 self.assertEqual(result["liveness"], "unverified")
 
     def test_missing_and_invalid_bindings_cannot_report_idle(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-bound-missing-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-bound-missing-test-") as directory:
             root = Path(directory)
             (root / "snapshot.json").write_text(json.dumps(snapshot(session("idle"))), encoding="utf-8")
             for bindings in (None, {}, dict(schema=1, sessions={})):
@@ -187,7 +187,7 @@ class StateViewTests(unittest.TestCase):
                 self.assertEqual(result["overallStatus"], "unknown")
 
     def test_event_correlated_binding_must_match_latest_snapshot(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-event-bound-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-event-bound-test-") as directory:
             root = Path(directory)
             observed = session("working")
             observed.update(turnId="turn-a", toolUseId="tool-a")
@@ -224,7 +224,7 @@ class StateViewTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows process-bound projection")
     def test_real_owned_child_exit_demotes_projection_without_rewriting_snapshot(self):
         from process_probe import capture
-        with tempfile.TemporaryDirectory(prefix="omipet-bound-live-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-bound-live-test-") as directory:
             root = Path(directory)
             path = root / "snapshot.json"
             path.write_text(json.dumps(snapshot(session("waitingApproval"))), encoding="utf-8")

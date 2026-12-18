@@ -21,6 +21,12 @@ def valid_identity(identity):
             and ntpath.isabs(image) and "\x00" not in image)
 
 
+def identity_key(identity):
+    #  Windows 会复用进程号，比较时还要核对创建时间和程序路径 / Windows reuses PIDs, so also compare creation time and image path
+    if valid_identity(identity):
+        return identity["pid"], identity["creationTime100ns"], identity["imagePath"].casefold()
+
+
 def read_process(pid):
     if os.name != "nt":
         raise OSError("Windows required")

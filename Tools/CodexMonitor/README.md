@@ -78,4 +78,4 @@ python Tools/CodexMonitor/state_view.py --source-unavailable
 | `host_observer.py` | 从 Hook 进程的父进程链采集独立宿主证据 |
 | `host_sample_collector.py` | 临时采样包装器，先执行原生命周期采集再隔离记录证据 |
 | `host_bindings.py` | 按同会话/轮次/调用的 Pre/Post 配对生成候选绑定 |
-| `bound_collector.py`、`host_binding_sidecar.py` | 共享事件关联与原子发布；桌面 `hook_runner.py` 通过 `run` 复用，关联失败不阻断生命周期采集 |
+| `bound_collector.py`、`host_binding_sidecar.py` | 共享事件关联与原子发布；桌面与独立采集器共用同一入口，关联失败不阻断生命周期采集 |

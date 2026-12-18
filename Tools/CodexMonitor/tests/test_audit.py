@@ -12,7 +12,7 @@ spec.loader.exec_module(module)
 
 class AuditTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix="omipet-audit-test-")
+        self.directory = tempfile.TemporaryDirectory(prefix="omi-audit-test-")
         self.root = Path(self.directory.name)
 
     def tearDown(self):
@@ -40,7 +40,7 @@ class AuditTests(unittest.TestCase):
 
     def test_turn_status_is_distinct_from_session_aggregate(self):
         self.write_events([dict(sessionId="target", turnId="old", hookEventName="Stop",
-                                status="working", turnStatus="idle", applied=True)])
+                                status="working", turnStatus="idle", applied=True, pendingInputCount=0)])
         report = module.audit(self.root, "target", "old")
         self.assertEqual(report["targetCheck"]["lastObservedStatus"], "idle")
         self.assertFalse(report["unexpectedFieldNames"])

@@ -1,10 +1,9 @@
 from contextlib import nullcontext
 import json
-from pathlib import Path
 import re
 
 from host_observer import ancestry
-from process_probe import valid_identity
+from process_probe import identity_key
 
 
 def event_matches(state, payload, expected_updated_at):
@@ -18,13 +17,6 @@ def event_matches(state, payload, expected_updated_at):
 
 def event_proof(state):
     return {field: state[field] for field in ("updatedAtUtc", "lastEvent", "turnId", "toolUseId")}
-
-
-def matching_identity(left, right):
-    return (valid_identity(left) and valid_identity(right)
-            and left["pid"] == right["pid"]
-            and left["creationTime100ns"] == right["creationTime100ns"]
-            and left["imagePath"].casefold() == right["imagePath"].casefold())
 
 
 def event_was_applied(root, state, session_id):
@@ -59,7 +51,8 @@ def update(root, payload, configuration, *, expected_updated_at,
     target = root / "host-bindings.json"
     evidence = observer(allowed)
     candidate = evidence.get("candidateIdentity") if evidence.get("associationState") == "observed" else None
-    if not valid_identity(candidate):
+    candidate_key = identity_key(candidate)
+    if candidate_key is None:
         return False
     session_id = str(payload["session_id"])
     if not session_id.strip():
@@ -88,7 +81,7 @@ def update(root, payload, configuration, *, expected_updated_at,
             entries = {}
         entries = {key: item for key, item in entries.items() if key in ids}
         prior = entries.get(session_id)
-        same = isinstance(prior, dict) and matching_identity(prior.get("identity"), candidate)
+        same = isinstance(prior, dict) and identity_key(prior.get("identity")) == candidate_key
         turn, tool, event = (str(payload.get(key) or "") for key in
                              ("turn_id", "tool_use_id", "hook_event_name"))
         pending = prior.get("pending") if same else None

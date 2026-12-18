@@ -11,17 +11,18 @@ EVENTS = (
 )
 
 
+def handlers(command):
+    #  源码与便携版共用事件清单，开始和结束事件同步执行 / Use the same events in both builds and run lifecycle boundaries synchronously
+    return {event: {"type": "command", "command": command, "commandWindows": command,
+                    "timeout": 3, "async": event not in ("SessionStart", "Stop", "SessionEnd")}
+            for event in EVENTS}
+
+
 def configuration(python, collector):
     command = subprocess.list2cmdline([str(python), str(collector)])
     return {
-        "description": "OmiPet local lifecycle metadata monitor",
-        "hooks": {
-            event: [{"hooks": [{
-                "type": "command", "command": command, "commandWindows": command,
-                "timeout": 3, "async": event not in ("SessionStart", "Stop", "SessionEnd"),
-            }]}]
-            for event in EVENTS
-        },
+        "description": "Omi local lifecycle metadata monitor",
+        "hooks": {event: [{"hooks": [hook]}] for event, hook in handlers(command).items()},
     }
 
 

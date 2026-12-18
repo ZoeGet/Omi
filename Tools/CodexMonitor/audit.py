@@ -32,7 +32,7 @@ def audit(root, target_session_id=None, turn_id=None):
         "schema", "receivedAtUtc", "sessionId", "hookEventName", "turnId",
         "cwd", "permissionMode", "toolName", "status",
         "toolUseId", "turnStatus", "applied", "correlatedPendingCount",
-        "hasUnattributedApproval", "approvalUnconfirmed",
+        "hasUnattributedApproval", "approvalUnconfirmed", "pendingInputCount",
     }
     for event in events:
         session_id = event["sessionId"]

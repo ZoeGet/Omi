@@ -12,7 +12,7 @@ import uuid
 
 from collector import atomic_json, monitor_lock
 from controller import default_monitor_root
-from make_hooks import EVENTS
+from make_hooks import EVENTS, handlers as hook_handlers
 from state_view import LifecycleReader
 
 
@@ -38,6 +38,17 @@ def codex_images():
         except (OSError, ValueError):
             pass
     return sorted(images)
+
+
+def version_root(image):
+    #  仅同一安装目录下的 bin/<版本>/codex.exe 允许自动匹配 / Only match bin/<version>/codex.exe within the same installation
+    root = image.parent.parent
+    if image.name.lower() == "codex.exe" and root.name.lower() == "bin" and re.fullmatch(r"[a-fA-F0-9]{16}", image.parent.name):
+        return root
+
+
+def running_images():
+    return {Path(p).resolve() for p in codex_images() if Path(p).name.lower() == "codex.exe" and Path(p).is_file()}
 
 
 class MonitorSetup:
@@ -184,23 +195,29 @@ class MonitorSetup:
         with monitor_lock(self.home / "omi-setup"):
             return self._install(images)
 
+    def monitored_image(self):
+        receipt = self.owned()
+        if not receipt:
+            return None
+        selected = {Path(p).resolve() for p in receipt["images"]}
+        roots = {version_root(p) for p in selected} - {None}
+        matches = [p for p in running_images() if p in selected or version_root(p) in roots]
+        return matches[0] if len(matches) == 1 else None
+
     def auto_update(self):
         with monitor_lock(self.home / "omi-setup"):
             receipt = self.owned()
             if not receipt:
                 return None
-            candidates = [Path(p).resolve() for p in codex_images() if Path(p).is_file()]
+            candidates = running_images()
             images = list(receipt["images"])
             changed = False
             for index, image in enumerate(images):
                 old = Path(image).resolve()
-                if old in candidates:
+                root = version_root(old)
+                if old in candidates or root is None:
                     continue
-                if (old.name.lower() != "codex.exe" or not re.fullmatch(r"[a-fA-F0-9]{16}", old.parent.name)
-                        or old.parent.parent.name.lower() != "bin"):
-                    continue
-                matches = [p for p in candidates if p.parent.parent == old.parent.parent
-                           and re.fullmatch(r"[a-fA-F0-9]{16}", p.parent.name)]
+                matches = [p for p in candidates if version_root(p) == root]
                 if len(matches) > 1:
                     return dict(state="manual-update", message="检测到多个 Codex 版本，请到设置选择需要监控的程序。")
                 if matches:
@@ -259,8 +276,7 @@ class MonitorSetup:
             root=str(self.root), installationId=installation))
         files = {str(p.relative_to(destination)): digest(p) for p in destination.rglob("*") if p.is_file()}
         command = subprocess.list2cmdline([str(destination.resolve() / "omi-device.exe"), "--collect-hook"])
-        handlers = {event: dict(type="command", command=command, commandWindows=command, timeout=3,
-                               **{"async": event not in ("SessionStart", "Stop", "SessionEnd")}) for event in EVENTS}
+        handlers = hook_handlers(command)
         for event, handler in handlers.items():
             configuration.setdefault("hooks", {}).setdefault(event, []).append(dict(hooks=[handler]))
         receipt = dict(schema=1, home=str(self.home.resolve()), installationId=installation,

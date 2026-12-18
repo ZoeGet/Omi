@@ -8,7 +8,7 @@ import time
 
 from process_probe import check as check_process
 from process_probe import valid_identity
-from collector import monitor_lock
+from collector import aggregate, monitor_lock
 
 
 STATUSES = {"working", "waitingApproval", "idle", "offline", "unknown"}
@@ -27,11 +27,7 @@ def valid_budget(value):
 
 
 def overall_status(sessions):
-    statuses = [entry["displayStatus"] for entry in sessions]
-    for status in ("waitingApproval", "working", "unknown", "idle", "offline"):
-        if status in statuses:
-            return status
-    return "unknown"
+    return aggregate({entry["displayStatus"] for entry in sessions})
 
 
 def foreground_choice_pending(session):
@@ -120,6 +116,13 @@ def read_view(root, **options):
     return project(snapshot, **options)
 
 
+def read_bindings(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
 def read_bound_view(root, bindings, *, process_checker=check_process,
                     monotonic_ns=time.monotonic_ns, **options):
     result = read_view(root, **options)
@@ -204,10 +207,7 @@ class LifecycleReader:
         #  与事件包装器共用原有互斥锁，读取同一次完整发布。 / Share the event wrapper's existing mutex to read a complete publication.
         try:
             with monitor_lock(self.root):
-                try:
-                    bindings = json.loads(self.bindings_path.read_text(encoding="utf-8-sig"))
-                except (OSError, ValueError, UnicodeError):
-                    bindings = None
+                bindings = read_bindings(self.bindings_path)
                 view = read_bound_view(self.root, bindings, max_age_seconds=self.max_age_seconds,
                                        process_checker=self.process_checker, monotonic_ns=self.monotonic_ns)
         except (OSError, TimeoutError):
@@ -215,46 +215,44 @@ class LifecycleReader:
             view = project(None, max_age_seconds=self.max_age_seconds)
             view["sourceState"] = "unavailable"
             view["sourceReason"] = "source-lock-unavailable"
-        retained = {}
-        if view.get("bindingState") == "event-correlated" and view["sourceState"] == "readable":
-            for entry in view["sessions"]:
-                session_id = entry["sessionId"]
-                record = bindings["sessions"].get(session_id)
-                if (entry.get("hostProcessState") != "running" or entry["reason"] not in
-                        ("within-monotonic-budget", "observation-expired")):
-                    continue
-                proof = json.dumps(record, sort_keys=True, separators=(",", ":"))
-                if (entry["reason"] == "within-monotonic-budget"
-                        or self.admitted.get(session_id) == proof):
-                    retained[session_id] = proof
-                    #  限制：漏结束事件会保留状态，待逐聊天校验接口替换。 / shortcut: missed end events retain state; replace when per-chat verification is available.
-                    #  宿主校验通过后优先提示用户选择，保留采集器原始状态。 / Prioritize choices after host verification while preserving the collector's observation.
-                    display = "waitingApproval" if entry.get("foregroundChoicePending") else entry["lastObservedStatus"]
-                    entry.update(displayStatus=display, reason="observed-lifecycle",
-                                 assessmentAgeSeconds=0)
-        #  历史不占设备会话名额；已接纳的运行/等待不按静默时长淘汰。 / History consumes no device slots; admitted work and waits survive silence.
-        visible, completed = [], []
-        for entry in view["sessions"]:
-            age = entry.get("observationAgeSeconds")
-            if age is None or age <= self.max_age_seconds:
-                self.tracked.add(entry["sessionId"])
-            if entry["sessionId"] in retained:
-                (completed if entry["displayStatus"] in ("idle", "offline") else visible).append(entry)
-            else:
-                if (age is None or age <= self.max_age_seconds or entry["sessionId"] in self.tracked
-                        and entry["lastObservedStatus"] not in ("idle", "offline")):
-                    visible.append(entry)
-        if completed:
-            visible.append(max(completed, key=lambda entry: entry["lastObservedAtUtc"]))
-        if not visible and view["sessions"]:
-            visible.append(max(view["sessions"], key=lambda entry: entry["lastObservedAtUtc"] or ""))
-        view["historicalSessionCount"] = len(view["sessions"]) - len(visible)
-        view["sessions"] = visible
-        self.admitted = {entry["sessionId"]: retained[entry["sessionId"]] for entry in visible
-                         if entry["sessionId"] in retained}
+            bindings = None
+        records = bindings["sessions"] if (view.get("bindingState") == "event-correlated"
+                                           and view["sourceState"] == "readable") else {}
+        self.select_sessions(view, records)
         view["statusBasis"] = "observed-lifecycle"
         view["overallStatus"] = overall_status(view["sessions"])
         return view
+
+    def select_sessions(self, view, records):
+        #  已接纳的任务可以长时间静默，宿主或事件变化后必须重新核验 / Quiet tasks survive only while the host and event proof remain unchanged
+        visible, completed, retained = [], [], {}
+        for entry in view["sessions"]:
+            session = entry["sessionId"]
+            age = entry.get("observationAgeSeconds")
+            recent = age is None or age <= self.max_age_seconds
+            if recent:
+                self.tracked.add(session)
+            if (session in records and entry.get("hostProcessState") == "running"
+                    and entry["reason"] in ("within-monotonic-budget", "observation-expired")
+                    and (recent or session in self.admitted)):
+                proof = json.dumps(records[session], sort_keys=True, separators=(",", ":"))
+                if recent or self.admitted.get(session) == proof:
+                    retained[session] = proof
+                    display = "waitingApproval" if entry.get("foregroundChoicePending") else entry["lastObservedStatus"]
+                    entry.update(displayStatus=display, reason="observed-lifecycle", assessmentAgeSeconds=0)
+                    (completed if display in ("idle", "offline") else visible).append(entry)
+                    continue
+            #  正在运行的任务丢失证明后仍显示未知，避免其他任务结束时误报全部完成 / Keep lost active proofs visible as unknown to avoid false completion
+            if recent or (session in self.tracked and entry["lastObservedStatus"] not in ("idle", "offline")):
+                visible.append(entry)
+
+        #  只留最近一条结束记录；没有近期任务时仍保留最近一次观测 / Keep the latest completion or, if empty, the last observation
+        history = completed or (view["sessions"] if not visible else [])
+        if history:
+            visible.append(max(history, key=lambda entry: entry["lastObservedAtUtc"] or ""))
+        view["historicalSessionCount"] = len(view["sessions"]) - len(visible)
+        view["sessions"] = visible
+        self.admitted = {e["sessionId"]: retained[e["sessionId"]] for e in visible if e["sessionId"] in retained}
 
 
 def positive_seconds(value):
@@ -280,11 +278,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     options = dict(max_age_seconds=args.max_age_seconds, source_unavailable=args.source_unavailable)
     if args.process_bindings:
-        try:
-            bindings = json.loads(args.process_bindings.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError, UnicodeError):
-            bindings = None
-        result = read_bound_view(args.root, bindings, **options)
+        result = read_bound_view(args.root, read_bindings(args.process_bindings), **options)
     else:
         result = read_view(args.root, **options)
     print(json.dumps(result, ensure_ascii=False, indent=2))

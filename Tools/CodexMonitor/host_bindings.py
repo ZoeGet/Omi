@@ -3,7 +3,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 
-from process_probe import valid_identity
+from process_probe import identity_key
 
 
 def derive(records):
@@ -22,10 +22,10 @@ def derive(records):
         rejected = None
         for observation in observations:
             identity = observation.get("candidateIdentity")
-            if observation.get("associationState") != "observed" or not valid_identity(identity):
+            key = identity_key(identity)
+            if observation.get("associationState") != "observed" or key is None:
                 rejected = "unconfirmed-ancestor-observation"
                 break
-            key = (identity["pid"], identity["creationTime100ns"], identity["imagePath"].casefold())
             identities[key] = {field: identity[field] for field in ("pid", "creationTime100ns", "imagePath")}
             turn_id = observation.get("turnId")
             tool_id = observation.get("toolUseId")

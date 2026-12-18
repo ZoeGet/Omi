@@ -1,49 +1,38 @@
-import importlib.util
+from functools import partial
 import json
 from pathlib import Path
 import sys
-import time
 
 
-def run(lifecycle, configuration):
-    original_collect = lifecycle.collect
+def run(lifecycle, configuration, *, embedded=False):
+    settings = json.loads(configuration.read_text(encoding="utf-8-sig")) if embedded else None
 
-    def collect_and_bind(root, payload):
-        #  两份文件在同一互斥区发布，避免读到新状态与旧证明。 / Publish both files under one mutex to prevent mixing new state with old proof.
-        with lifecycle.monitor_lock(root):
-            original_timestamp = lifecycle.timestamp
-            stamped = []
-            def capture_timestamp():
-                observed_monotonic_ns = time.monotonic_ns()
-                value = original_timestamp()
-                stamped.append((value, observed_monotonic_ns))
-                return value
-            lifecycle.timestamp = capture_timestamp
-            try:
-                original_collect(root, payload)
-            finally:
-                lifecycle.timestamp = original_timestamp
-            try:
-                if configuration.exists() and stamped:
-                    from host_binding_sidecar import update
-                    update(root, payload, json.loads(configuration.read_text(encoding="utf-8-sig")),
-                           expected_updated_at=stamped[-1][0],
-                           observed_monotonic_ns=stamped[-1][1],
-                           lock=lifecycle.monitor_lock, save=lifecycle.atomic_json)
-            except Exception:
-                pass
+    def publish(root, payload, received_at, observed_ns):
+        try:
+            from host_binding_sidecar import update
+            config = settings if embedded else json.loads(configuration.read_text(encoding="utf-8-sig"))
+            update(root, payload, config, expected_updated_at=received_at,
+                   observed_monotonic_ns=observed_ns, save=lifecycle.atomic_json)
+        except Exception:
+            #  宿主识别失败不阻断采集，桌面会把缺少证明的事件标为未知 / Keep the event even if its host cannot be verified
+            pass
+        if embedded:
+            from make_hooks import EVENTS
+            if payload.get("hook_event_name") in EVENTS:
+                #  回执仅说明收到事件，不能代替宿主校验 / A receipt proves delivery only, not host identity
+                lifecycle.atomic_json(root / "hook-receipt.json", dict(
+                    installationId=settings["installationId"], sessionId=str(payload["session_id"]),
+                    receivedAtUtc=received_at))
 
-    lifecycle.collect = collect_and_bind
-    return lifecycle.main()
+    return lifecycle.main(root=Path(settings["root"]) if embedded else None,
+                          handler=partial(lifecycle.collect, on_publish=publish))
 
 
-def main():
-    directory = Path(__file__).resolve().parent
-    spec = importlib.util.spec_from_file_location("lifecycle_collector", directory / "lifecycle_collector.py")
-    lifecycle = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lifecycle)
-    return run(lifecycle, directory / "host-binding-config.json")
+def collect_hook():
+    import collector
+    return run(collector, Path(sys.executable).with_name("host-binding-config.json"), embedded=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import lifecycle_collector
+    sys.exit(run(lifecycle_collector, Path(__file__).with_name("host-binding-config.json")))

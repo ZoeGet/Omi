@@ -34,15 +34,15 @@ class WeeklyTests(unittest.TestCase):
             start.set()
             release.wait(2)
             return None
-        cache = WeeklyQuota(delayed)
+        clock = Mock(monotonic=Mock(return_value=500), time=Mock(return_value=123))
+        cache = WeeklyQuota(delayed, clock=clock)
         cache.value = dict(remaining=68, resetsAt=123)
         cache.refresh_at = 700
-        with patch("weekly_quota.time.monotonic", return_value=500), patch("weekly_quota.time.time", return_value=123):
-            self.assertIsNone(cache.current())
-            self.assertTrue(start.wait(1))
-            self.assertTrue(cache.busy)
-            self.assertIsNone(cache.current())
-            release.set()
+        self.assertIsNone(cache.current())
+        self.assertTrue(start.wait(1))
+        self.assertTrue(cache.busy)
+        self.assertIsNone(cache.current())
+        release.set()
 
     @patch("weekly_quota.threading.Thread.start")
     def test_refresh_keeps_sending_last_percentage_until_replaced(self, start):
@@ -71,41 +71,57 @@ class WeeklyTests(unittest.TestCase):
     @patch("weekly_quota.threading.Thread.start")
     def test_timeout_does_not_extend_last_success_or_mask_zero(self, start):
         zero = dict(remaining=0, resetsAt=None)
-        cache = WeeklyQuota(Mock(side_effect=[zero, TimeoutError(), ConnectionError()]))
-        with patch("weekly_quota.time.monotonic", return_value=100) as now:
-            cache._refresh()
-            now.return_value = 400
-            self.assertEqual(cache.current(), zero)
-            now.return_value = 420
-            cache._refresh()
-            now.return_value = 699
-            self.assertEqual(cache.current(), zero)
-            start.assert_called_once()
-            now.return_value = 700
-            self.assertIsNone(cache.current())
-            self.assertEqual(start.call_count, 2)
-            cache._refresh()
-            self.assertIsNone(cache.current())
-            self.assertEqual(start.call_count, 2)
+        now = Mock(return_value=100)
+        cache = WeeklyQuota(Mock(side_effect=[zero, TimeoutError(), ConnectionError()]), clock=Mock(monotonic=now))
+        cache._refresh()
+        now.return_value = 400
+        self.assertEqual(cache.current(), zero)
+        now.return_value = 420
+        cache._refresh()
+        now.return_value = 699
+        self.assertEqual(cache.current(), zero)
+        start.assert_called_once()
+        now.return_value = 700
+        self.assertIsNone(cache.current())
+        self.assertEqual(start.call_count, 2)
+        cache._refresh()
+        self.assertIsNone(cache.current())
+        self.assertEqual(start.call_count, 2)
 
     @patch("weekly_quota.threading.Thread.start")
     def test_reset_during_refresh_and_invalid_source_drop_old_value(self, start):
         old = dict(remaining=33, resetsAt=1100)
-        cache = WeeklyQuota(Mock(side_effect=[old, TimeoutError(), old, None]))
-        with patch("weekly_quota.time.time", return_value=1000) as clock:
-            cache._refresh()
-            cache.refresh_at = 0
-            self.assertEqual(cache.current(), old)
-            clock.return_value = 1100
-            self.assertIsNone(cache.current())
-            cache._refresh()
-            self.assertIsNone(cache.current())
-            start.assert_called_once()
-            clock.return_value = 1000
-            cache._refresh()
-            self.assertEqual(cache.current(), old)
-            cache._refresh()
-            self.assertIsNone(cache.current())
+        clock = Mock(return_value=1000)
+        cache = WeeklyQuota(Mock(side_effect=[old, TimeoutError(), old, None]),
+                            clock=Mock(time=clock, monotonic=Mock(return_value=100)))
+        cache._refresh()
+        cache.refresh_at = 0
+        self.assertEqual(cache.current(), old)
+        clock.return_value = 1100
+        self.assertIsNone(cache.current())
+        cache._refresh()
+        self.assertIsNone(cache.current())
+        start.assert_called_once()
+        clock.return_value = 1000
+        cache._refresh()
+        self.assertEqual(cache.current(), old)
+        cache._refresh()
+        self.assertIsNone(cache.current())
+
+    @patch("controller.WeeklyQuota")
+    def test_close_releases_weekly_data_even_without_switching_to_local(self, factory):
+        client = SimulatedClient()
+        control = ControlSession(client, demo_reader)
+        control.connect()
+        control.monitor()
+        client.host.weekly_quota = True
+        factory.return_value.current.return_value = dict(remaining=0, resetsAt=None)
+        control.tick()
+        self.assertEqual(client.device.snapshot["weeklyRemaining"], 0)
+        control.close()
+        self.assertFalse(control.monitor_requested)
+        self.assertIsNone(control.quota)
+        self.assertIsNone(control.weekly)
 
     @patch("controller.WeeklyQuota")
     def test_only_negotiated_monitor_snapshots_carry_percentage(self, factory):

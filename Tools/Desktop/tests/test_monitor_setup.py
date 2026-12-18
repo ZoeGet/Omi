@@ -41,6 +41,16 @@ class SetupTests(unittest.TestCase):
         image.write_bytes(b"test codex")
         return image
 
+    def test_quota_requires_one_matching_running_image(self):
+        old = self.version_image("a" * 16)
+        updated = self.version_image("b" * 16)
+        other = self.version_image("c" * 16, "Unrelated")
+        self.setup.install([str(old)])
+        for candidates, expected in (([old], old), ([other], None), ([updated, other], updated),
+                                     ([old, updated], None), ([], None)):
+            with self.subTest(candidates=candidates), patch("monitor_setup.codex_images", return_value=candidates):
+                self.assertEqual(self.setup.monitored_image(), expected)
+
     def test_auto_update_replaces_only_same_family_and_preserves_other_hooks(self):
         old = self.version_image("a" * 16)
         new = self.version_image("b" * 16)
@@ -194,8 +204,9 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(toml.read_text(), 'command = "old-omipet-monitor"')
 
     def test_embedded_hook_collects_privately_without_decision_output(self):
-        import hook_runner
+        from bound_collector import collect_hook
         import collector
+        original = collector.collect, collector.timestamp
         self.install()
         receipt = self.setup.owned()
         exe = Path(receipt['runtime']) / 'omi-device.exe'
@@ -205,12 +216,15 @@ class SetupTests(unittest.TestCase):
         for source in (valid, b'invalid-json', b'{}'):
             marker = self.setup.root / 'hook-receipt.json'
             marker.unlink(missing_ok=True)
-            with patch.object(collector, 'collect', collector.collect), patch.dict('os.environ'), \
-                 patch('sys.executable', str(exe)), patch('sys.stdin', io.TextIOWrapper(io.BytesIO(source))), \
+            with patch('sys.executable', str(exe)), patch('sys.stdin', io.TextIOWrapper(io.BytesIO(source))), \
                  patch('sys.stdout', new_callable=io.StringIO) as output:
-                self.assertEqual(hook_runner.main(), 0)
+                self.assertEqual(collect_hook(), 0)
                 self.assertEqual(output.getvalue(), '')
             self.assertEqual(marker.exists(), source == valid)
+            self.assertEqual((collector.collect, collector.timestamp), original)
+            if source == valid:
+                state = read_json(self.setup.root / "sessions/setup-test.json")
+                self.assertEqual(read_json(marker)["receivedAtUtc"], state["updatedAtUtc"])
         for path in self.setup.root.glob('*.json*'):
             self.assertNotIn('PRIVATE_CONTENT', path.read_text(encoding='utf-8'))
 

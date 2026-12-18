@@ -1,6 +1,4 @@
 import json
-from pathlib import Path
-import re
 import subprocess
 import threading
 import time
@@ -28,26 +26,10 @@ def weekly_window(result, now):
     return dict(remaining=100 - used, resetsAt=reset)
 
 
-def monitored_image():
-    from monitor_setup import MonitorSetup, codex_images
-    receipt = MonitorSetup().owned()
-    if not receipt:
-        return None
-    selected = {Path(p).resolve() for p in receipt["images"]}
-    #  只允许已选程序或同一安装目录内唯一运行的新版本 / Only use a selected executable or the sole running update in the same installation
-    def version_dir(path):
-        return path.parent.parent.name.lower() == "bin" and re.fullmatch(r"[0-9a-fA-F]{16}", path.parent.name)
-
-    roots = {p.parent.parent for p in selected if version_dir(p)}
-    candidates = {Path(p).resolve() for p in codex_images()}
-    matches = [p for p in candidates if p.name.lower() == "codex.exe" and p.is_file() and
-               (p in selected or (version_dir(p) and p.parent.parent in roots))]
-    return matches[0] if len(matches) == 1 else None
-
-
 def query_weekly():
+    from monitor_setup import MonitorSetup
     try:
-        image = monitored_image()
+        image = MonitorSetup().monitored_image()
     except (OSError, subprocess.SubprocessError):
         return None
     if not image:
@@ -93,7 +75,8 @@ def query_weekly():
 
 
 class WeeklyQuota:
-    def __init__(self, query=query_weekly):
+    def __init__(self, query=query_weekly, *, clock=time):
+        self.clock = clock
         self.query = query
         self.lock = threading.Lock()
         self.value = None
@@ -102,30 +85,31 @@ class WeeklyQuota:
         self.busy = False
 
     def _refresh(self):
-        transient = False
+        retry = False
         try:
             value = self.query()
         except (OSError, subprocess.SubprocessError):
-            transient = True
-            value = None
+            #  网络暂时失败只安排重试，旧值仍按上次成功时间过期 / Retry transport failures without extending the last successful reading
+            retry = True
         except (ValueError, TypeError, KeyError, AttributeError):
             value = None
         with self.lock:
-            now = time.monotonic()
+            now = self.clock.monotonic()
             self.refresh_at = now + REFRESH_SECONDS
-            if transient and self.value is not None and self.expires_at is not None:
-                self.refresh_at = min(self.refresh_at, self.expires_at)
-            else:
+            if not retry:
                 self.value = value
                 self.expires_at = now + MAX_CACHE_SECONDS if value is not None else None
+            elif self.expires_at is not None:
+                self.refresh_at = min(self.refresh_at, self.expires_at)
             self.busy = False
 
     def current(self):
         #  心跳线程只读缓存，不等待 Codex 或网络 / The heartbeat loop never waits for Codex or the network
         with self.lock:
-            now = time.monotonic()
+            now = self.clock.monotonic()
+            #  周重置按日历时间，缓存寿命按单调时间，避免校时延长缓存 / Use wall time for weekly resets and monotonic time for cache lifetime
             reset = self.value and self.value.get("resetsAt")
-            if (reset is not None and time.time() >= reset) or (self.expires_at is not None and now >= self.expires_at):
+            if (reset is not None and self.clock.time() >= reset) or (self.expires_at is not None and now >= self.expires_at):
                 self.value = None
                 self.expires_at = None
                 self.refresh_at = now

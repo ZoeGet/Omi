@@ -10,7 +10,7 @@ RECONNECT_DELAYS = (2, 4, 8, 16, 30)
 
 class DeviceWorker(threading.Thread):
     def __init__(self, events, *, port, root, bindings, demo=False, wireless=False):
-        super().__init__(name="OmiPet device", daemon=False)
+        super().__init__(name="Omi device", daemon=False)
         self.events = events
         self.commands = queue.Queue(maxsize=1)
         self.command_lock = threading.Lock()

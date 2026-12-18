@@ -1,4 +1,3 @@
-import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -6,18 +5,16 @@ import sys
 
 def main():
     directory = Path(__file__).resolve().parent
-    base = directory / "lifecycle_collector.py"
-    if not base.exists():
-        base = directory / "collector.py"
-    if base.resolve() == Path(__file__).resolve():
+    #  临时安装时原采集器会改名，避免包装器导入自己 / Staged installs rename the collector so this wrapper cannot import itself
+    if (directory / "lifecycle_collector.py").is_file():
+        import lifecycle_collector as lifecycle
+    elif Path(__file__).resolve() != directory / "collector.py":
+        import collector as lifecycle
+    else:
         return 0
-    spec = importlib.util.spec_from_file_location("lifecycle_collector", base)
-    lifecycle = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lifecycle)
-    original_collect = lifecycle.collect
 
     def collect_and_sample(root, payload):
-        original_collect(root, payload)
+        lifecycle.collect(root, payload)
         try:
             config = directory / "host-observer.json"
             if config.exists():
@@ -26,8 +23,7 @@ def main():
         except Exception:
             pass
 
-    lifecycle.collect = collect_and_sample
-    return lifecycle.main()
+    return lifecycle.main(handler=collect_and_sample)
 
 
 if __name__ == "__main__":

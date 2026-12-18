@@ -19,7 +19,7 @@ from state_view import LifecycleReader, read_bound_view
 @unittest.skipUnless(os.name == "nt", "Windows process ancestry required")
 class BoundCollectorTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="omipet-bound-wrapper-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="omi-bound-wrapper-")
         self.addCleanup(self.temporary.cleanup)
         self.stage = Path(self.temporary.name)
         self.root = self.stage / "state"

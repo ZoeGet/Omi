@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 
 def timestamp():
@@ -54,9 +55,12 @@ def new_turn(turn_id):
                 unattributedApproval=False, approvalUnconfirmed=False)
 
 
+def blocking_input(state):
+    return not set(state["pendingInputIds"]).issubset(state["asyncInputIds"])
+
+
 def turn_status(state):
-    if state.get("pendingInputIds") and (state["closed"] or
-            set(state["pendingInputIds"]) - set(state.get("asyncInputIds", []))):
+    if state.get("pendingInputIds") and (state["closed"] or blocking_input(state)):
         return "waitingApproval"
     if state["closed"]:
         return "idle"
@@ -68,13 +72,8 @@ def turn_status(state):
 
 
 def aggregate(statuses, baseline="unknown"):
-    if "waitingApproval" in statuses:
-        return "waitingApproval"
-    if "working" in statuses:
-        return "working"
-    if statuses:
-        return "unknown" if "unknown" in statuses else "idle"
-    return baseline
+    #  等待优先于运行，来源不明时不能把整组任务显示成完成 / Waiting wins over work; uncertain sessions must not imply completion
+    return next((key for key in ("waitingApproval", "working", "unknown", "idle", "offline") if key in statuses), baseline)
 
 
 def answered_calls(prompt):
@@ -100,7 +99,43 @@ def answered_calls(prompt):
         return set()
 
 
-def collect(root, payload):
+def finish_call(pending, completed, call):
+    if call in pending:
+        pending.remove(call)
+    if call not in completed:
+        completed.append(call)
+
+
+def apply_tool(state, event, tool, call):
+    #  异步弹窗创建成功后仍要等用户回复，同步输入在工具返回时结束 / Async questions await a reply; synchronous input ends on tool return
+    if event != "PermissionRequest" and tool in ("request_user_input", "request_user_input_async"):
+        pending, completed = state["pendingInputIds"], state["completedInputIds"]
+        if event == "PreToolUse" and call and call not in completed:
+            if call not in pending:
+                pending.append(call)
+            if tool == "request_user_input_async" and call not in state["asyncInputIds"]:
+                state["asyncInputIds"].append(call)
+        elif event == "PostToolUse" and call and tool == "request_user_input":
+            finish_call(pending, completed, call)
+        return True
+
+    pending, completed = state["pendingToolIds"], state["completedToolIds"]
+    if event == "PermissionRequest" or (event == "PreToolUse" and tool == "request_permissions"):
+        if not call:
+            state["unattributedApproval"] = True
+        elif call in completed:
+            return False
+        elif call not in pending:
+            pending.append(call)
+    else:
+        if state["unattributedApproval"]:
+            state["approvalUnconfirmed"] = True
+        if event == "PostToolUse" and call:
+            finish_call(pending, completed, call)
+    return True
+
+
+def collect(root, payload, *, on_publish=None):
     session_id = str(payload.get("session_id") or "")
     if not session_id.strip():
         return
@@ -147,7 +182,7 @@ def collect(root, payload):
                 state["pendingInputIds"] = []
         elif event_name == "SessionStart":
             session_closed = False
-            if not any(not state["closed"] for state in turns.values()):
+            if all(state["closed"] for state in turns.values()):
                 baseline = "unknown"
         elif event_name in ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest",
                             "Stop", "Interrupt", "SubagentStart"):
@@ -162,33 +197,8 @@ def collect(root, payload):
                 session_closed = False
                 if new_submission or not foreground_turn:
                     foreground_turn = turn_id
-                if (event_name in ("PreToolUse", "PostToolUse")
-                        and payload.get("tool_name") in ("request_user_input", "request_user_input_async")):
-                    if event_name == "PreToolUse" and tool_id and tool_id not in state["completedInputIds"]:
-                        if tool_id not in state["pendingInputIds"]:
-                            state["pendingInputIds"].append(tool_id)
-                        if payload["tool_name"] == "request_user_input_async" and tool_id not in state["asyncInputIds"]:
-                            state["asyncInputIds"].append(tool_id)
-                    elif event_name == "PostToolUse" and tool_id and payload["tool_name"] == "request_user_input":
-                        state["pendingInputIds"] = [key for key in state["pendingInputIds"] if key != tool_id]
-                        if tool_id not in state["completedInputIds"]:
-                            state["completedInputIds"].append(tool_id)
-                    #  异步工具返回仅表示窗口已创建，不能当成用户已回答。 / Async return acknowledges creation, not an answer.
-                elif event_name == "PermissionRequest" or (
-                        event_name == "PreToolUse" and payload.get("tool_name") == "request_permissions"):
-                    if not tool_id:
-                        state["unattributedApproval"] = True
-                    elif tool_id in state["completedToolIds"]:
-                        applied = False
-                    elif tool_id not in state["pendingToolIds"]:
-                        state["pendingToolIds"].append(tool_id)
-                elif event_name in ("PreToolUse", "PostToolUse"):
-                    if state["unattributedApproval"]:
-                        state["approvalUnconfirmed"] = True
-                    if event_name == "PostToolUse" and tool_id:
-                        state["pendingToolIds"] = [key for key in state["pendingToolIds"] if key != tool_id]
-                        if tool_id not in state["completedToolIds"]:
-                            state["completedToolIds"].append(tool_id)
+                if event_name in ("PreToolUse", "PostToolUse", "PermissionRequest"):
+                    applied = apply_tool(state, event_name, payload.get("tool_name"), tool_id)
                 elif event_name in ("Stop", "Interrupt"):
                     state.update(closed=True, pendingToolIds=[], unattributedApproval=False,
                                  approvalUnconfirmed=False)
@@ -202,8 +212,9 @@ def collect(root, payload):
         displayed = [state for state in active if state["turnId"] == foreground_turn
                      or not state["turnId"] or not state["closed"] and (
                          state["pendingToolIds"] or state["unattributedApproval"]
-                         or set(state["pendingInputIds"]) - set(state["asyncInputIds"]))]
+                         or blocking_input(state))]
         status = "offline" if session_closed else aggregate([turn_status(state) for state in displayed], baseline)
+        observed_ns = time.monotonic_ns()
         received_at = timestamp()
         metadata = dict(schema=2, sessionId=session_id, status=status, turnId=turn_id,
                         cwd=str(payload.get("cwd") or ""),
@@ -225,15 +236,21 @@ def collect(root, payload):
         atomic_json(root / "snapshot.json", dict(schema=2, generatedAtUtc=received_at,
                     overallStatus=overall, sessions=sorted(sessions, key=lambda entry: entry["sessionId"])))
 
+        #  同一把锁内发布快照和宿主证明，读者不会拼接两次事件 / Publish the snapshot and host proof under one lock so readers never mix events
+        if on_publish:
+            on_publish(root, payload, received_at, observed_ns)
+        return received_at, observed_ns
 
-def main():
-    root = Path(os.environ.get("OMIPET_CODEX_MONITOR_DIR") or
-                str(Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2"))
+
+def main(*, root=None, handler=collect):
+    if root is None:
+        root = Path(os.environ.get("OMIPET_CODEX_MONITOR_DIR") or
+                    Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2")
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
         if not isinstance(payload, dict):
             raise ValueError("Hook object required")
-        collect(root, payload)
+        handler(root, payload)
     except Exception as error:
         try:
             root.mkdir(parents=True, exist_ok=True)

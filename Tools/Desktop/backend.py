@@ -192,7 +192,7 @@ class Backend:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="OmiPet device worker over local stdio")
+    parser = argparse.ArgumentParser(description="Omi device worker over local stdio")
     parser.add_argument("--demo", action="store_true")
     backend = Backend(demo=parser.parse_args().demo)
     sys.stdin.reconfigure(encoding="utf-8")
@@ -219,7 +219,7 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--collect-hook"]:
-        from hook_runner import main as collect_hook
+        from bound_collector import collect_hook
         sys.exit(collect_hook())
     else:
         main()

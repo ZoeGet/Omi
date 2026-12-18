@@ -57,7 +57,7 @@ class HostObserverTests(unittest.TestCase):
         self.assertEqual(self.observe()["reason"], "ancestry-cycle")
 
     def test_record_only_saves_metadata_in_separate_files(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-host-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-host-test-") as directory:
             payload = dict(session_id="session", turn_id="turn", hook_event_name="PreToolUse",
                            tool_use_id="call", prompt="PRIVATE_TEST", tool_input={"key": "PRIVATE_TEST"})
             configuration = dict(enabled=True, allowedImages=["C:\\Programs\\codex.exe"], outputDirectory=directory)
@@ -71,7 +71,7 @@ class HostObserverTests(unittest.TestCase):
                 self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["sessionId"], "session")
 
     def test_query_failure_stays_unknown_and_sanitized(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-host-error-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-host-error-test-") as directory:
             configuration = dict(enabled=True, allowedImages=["C:\\Programs\\codex.exe"], outputDirectory=directory)
             with patch.object(observer, "ancestry", side_effect=OSError("PRIVATE_TEST")):
                 observer.record(dict(session_id="session"), configuration)
@@ -96,7 +96,7 @@ class HostObserverTests(unittest.TestCase):
         self.assertEqual(observed["candidateIdentity"], parent)
 
     def test_sampler_failure_does_not_change_lifecycle_or_output_contract(self):
-        with tempfile.TemporaryDirectory(prefix="omipet-wrapper-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omi-wrapper-test-") as directory:
             stage = Path(directory)
             source = Path(observer.__file__).parent
             for name in ("host_sample_collector.py", "host_observer.py", "process_probe.py"):

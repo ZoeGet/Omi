@@ -13,7 +13,7 @@ DEFAULT_COLLECTOR = Path(__file__).resolve().parents[1] / "collector.py"
 
 
 def run_checks(collector):
-    root = Path(tempfile.mkdtemp(prefix="omipet-approval-verified-"))
+    root = Path(tempfile.mkdtemp(prefix="omi-approval-verified-"))
     environment = dict(os.environ, OMIPET_CODEX_MONITOR_DIR=str(root))
     cases = []
     durations = []

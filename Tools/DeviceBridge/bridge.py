@@ -16,7 +16,7 @@ from usb_client import UsbClient
 from task_cards import TaskCards
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "CodexMonitor"))
-from state_view import read_bound_view, read_view
+from state_view import read_bindings, read_bound_view, read_view
 
 
 SOURCE_REASONS = frozenset(("invalid-session", "invalid-timestamp", "future-timestamp", "source-unavailable",
@@ -386,11 +386,7 @@ def main():
         reader = lambda: read_view(args.root)
     else:
         def reader():
-            try:
-                bindings = json.loads(args.process_bindings.read_text(encoding="utf-8-sig"))
-            except (OSError, ValueError, UnicodeError):
-                bindings = None
-            return read_bound_view(args.root, bindings, max_age_seconds=args.max_age_seconds)
+            return read_bound_view(args.root, read_bindings(args.process_bindings), max_age_seconds=args.max_age_seconds)
     delivery_reserve = ((args.timeout_seconds + stream.write_timeout) * (args.retries + 1)
                         if args.max_age_seconds is not None else 0)
     bridge = Bridge(client, reader, interval_seconds=args.interval_seconds, reopen=reopen,

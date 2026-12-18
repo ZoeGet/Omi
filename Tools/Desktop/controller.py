@@ -32,15 +32,17 @@ class ControlSession:
         self.reader = reader
         self.reopen = reopen
         self.operations = set()
-        self.monitor_requested = False
         self.bridge = None
         self.state = None
         self.last_light = None
         self.monitor_profile = None
         self.monitor_lights = False
         self.monitor_green_off = False
-        self.quota = None
-        self.weekly = None
+        self.quota = self.weekly = None
+
+    @property
+    def monitor_requested(self):
+        return self.bridge is not None
 
     def connect(self, *, local=True):
         self.quota = self.weekly = None
@@ -71,7 +73,6 @@ class ControlSession:
         self._accept(reply)
         if self.state["mode"] != "local" or self.state["leaseActive"]:
             raise ProtocolError("local-mode-unconfirmed")
-        self.monitor_requested = False
         self.bridge = None
         self.last_light = None
         self.quota = self.weekly = None
@@ -90,7 +91,6 @@ class ControlSession:
                              reopen=self.reopen,
                              allow_fresh_display=True,
                              delivery_reserve_seconds=DELIVERY_RESERVE_SECONDS)
-        self.monitor_requested = True
         self.last_light = None
         self.tick()
 
@@ -139,13 +139,12 @@ class ControlSession:
             self._accept(self.client.request("heartbeat", {}))
 
     def close(self):
-        if self.monitor_requested and self.bridge is not None:
+        if self.monitor_requested:
             self.bridge.release()
             if not self.bridge.report["releaseConfirmed"]:
                 raise ProtocolError("monitor-disconnect-unconfirmed")
             self.state = copy.deepcopy(self.bridge.report["lastDeviceState"])
-            self.monitor_requested = False
-            self.bridge = None
+            self.bridge = self.quota = self.weekly = None
         else:
             self.local()
 
@@ -156,10 +155,10 @@ class ControlSession:
             self.state and self.state.get("leaseActive") and self.state.get("displayStatus") != "unknown") else "unavailable"
         return dict(state=copy.deepcopy(self.state), monitorRequested=self.monitor_requested,
                     activeSessions=copy.deepcopy(self.bridge.active_sessions) if (
-                        current and self.monitor_requested and self.bridge and source == "valid"
+                        current and self.monitor_requested and source == "valid"
                         and self.state.get("monitorOutput") == "connected") else [],
                     monitorSource=dict(state=source, reasons=sorted(self.bridge.unknown_reasons) if self.bridge else []),
-                    taskScreenSupported=bool(self.client.host and getattr(self.client.host, "task_cards", False)),
+                    taskScreenSupported=getattr(host, "task_cards", False),
                     lightOutputSupported=getattr(host, "light_output_supported", False),
                     lightOutput=copy.deepcopy(getattr(host, "light_output", None)) if current else None,
                     lightOutputAt=getattr(host, "light_output_at", None) if current else None,
