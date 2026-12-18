@@ -91,7 +91,6 @@ PCB_1 使用 **ESP32-S3-WROOM-1-N16R8**、NV3007 `142×428` LCD、AHT20、15 颗
 | --- | --- |
 | [原理图 PDF](Hardware/Schematic/Omi_Schematic.pdf) | 查看参考样板的电路连接 |
 | [焊接照片](Hardware/Images/Welding.jpg) | 查看元件布局和安装方向 |
-| [前壳 STEP](Hardware/Enclosure/Omi_Front.step)、[后壳 STEP](Hardware/Enclosure/Omi_Back.step) | 查看外壳模型，装配与加工尺寸需自行复核 |
 
 <details>
 <summary>查看参考样板焊接照片</summary>
@@ -100,12 +99,21 @@ PCB_1 使用 **ESP32-S3-WROOM-1-N16R8**、NV3007 `142×428` LCD、AHT20、15 颗
 
 </details>
 
+### 外壳模型 / Enclosure
+
+| 零件 | STEP 文件 | 外形尺寸（X × Y × Z，单位 mm） |
+| --- | --- | --- |
+| 前盖 | [Omi_Front.step](Hardware/Enclosure/Omi_Front.step) | 89.00 × 44.29 × 14.90 |
+| 后盖 | [Omi_Back.step](Hardware/Enclosure/Omi_Back.step) | 85.10 × 40.12 × 18.60 |
+
+表中尺寸按单个零件在模型坐标轴上的最大跨度计算。打印或加工前，请结合实际电路板和屏幕复核开孔位置及装配间隙。
+
 ## 目录与贡献 / Repository and contributions
 
 | 目录 | 内容 |
 | --- | --- |
 | [Firmware](Firmware/README.md) | 正式版和诊断版固件、硬件驱动及构建说明 |
-| [Hardware](Hardware/) | 原理图、参考样板照片和 STEP 外壳 |
+| [Hardware](Hardware/) | 原理图、参考样板照片和[前盖、后盖的 STEP 模型](Hardware/Enclosure/) |
 | [Tools/Desktop](Tools/Desktop/README.md) | Windows 界面、后台与便携包构建 |
 | [Tools/CodexMonitor](Tools/CodexMonitor/README.md) | Hook 采集、宿主关联和状态判断 |
 | [Tools/DeviceBridge](Tools/DeviceBridge/README.md) | USB/WSS 协议、配对、模拟及验证工具 |
