@@ -6,7 +6,13 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controller import MAX_JSON_BYTES, default_monitor_root, validate_light, validate_monitor_profile
-from worker import DeviceWorker
+from pairing_task import PAIRING_FIELDS, PairingTask
+from worker import DEVICE_COMMANDS, DeviceWorker
+
+
+CONNECT = {"connect", "connect-wireless"}
+SETUP = {"monitor-setup-status", "monitor-setup-install", "monitor-setup-uninstall"}
+WITH_BODY = CONNECT | PAIRING_FIELDS.keys() | {"light", "monitor-profile", "forget-wireless", "monitor-setup-install"}
 
 
 class EventBuffer:
@@ -32,9 +38,7 @@ class Backend:
         self.demo = demo
         self.events = EventBuffer()
         self.worker = None
-        self.pairing_worker = None
-        self.pairing_socket = None
-        self.pairing_stop = threading.Event()
+        self.pairing = PairingTask(self.events)
         self.connected = self.busy = False
         self.monitor_watcher = None
 
@@ -68,12 +72,7 @@ class Backend:
         return events
 
     def close(self):
-        if self.pairing_worker:
-            self.pairing_stop.set()
-            if self.pairing_socket:
-                self.pairing_socket.close()
-            self.pairing_worker.join()
-            self.pairing_worker = None
+        self.pairing.close()
         if self.worker:
             self.worker.stop()
             #  等待原工作线程完成既有释放流程，不增加另一套超时 / Wait for the existing worker release flow without introducing another timeout
@@ -82,6 +81,62 @@ class Backend:
         if self.monitor_watcher:
             self.monitor_watcher.join()
             self.monitor_watcher = None
+
+    @property
+    def in_use(self):
+        return self.connected or self.busy or self.pairing.active or bool(self.worker and self.worker.is_alive())
+
+    def configure_monitor(self, action, body):
+        from monitor_setup import MonitorSetup
+        setup = MonitorSetup()
+        if action == "monitor-setup-status":
+            status = setup.status()
+            if status["state"] == "ready":
+                self.events.put(dict(kind="monitor-setup", update=None))
+            return status
+        if self.demo or self.in_use:
+            raise ValueError("请断开设备后配置监控；演示模式不修改 Codex 配置。")
+        if action == "monitor-setup-install":
+            if not isinstance(body, dict) or set(body) != {"images"}:
+                raise ValueError("invalid-monitor-setup-request")
+            return setup.install(body["images"])
+        return setup.uninstall()
+
+    def forget_device(self, body):
+        if self.demo or self.in_use:
+            raise ValueError("请先断开连接并等待当前操作完成。")
+        if not isinstance(body, dict) or set(body) != {"address", "version", "confirmed"} or body["confirmed"] is not True:
+            raise ValueError("请确认要从本机移除的设备。")
+        from wireless_pairing import PairingStore
+        PairingStore().forget(body["address"], body["version"])
+
+    def connect(self, action, body):
+        if self.in_use:
+            raise ValueError("connection-already-open")
+        if (not isinstance(body, dict) or set(body) != {"port", "root", "bindings"}
+                or any(not isinstance(value, str) or not value or "\0" in value for value in body.values())):
+            raise ValueError("invalid-connection-settings")
+        wireless = action == "connect-wireless"
+        if wireless:
+            from wireless_pairing import PairingStore, endpoint
+            if self.demo or not PairingStore().load(endpoint(body["port"])):
+                raise ValueError("wireless-pairing-required")
+        elif body["port"] not in {port["device"] for port in self.ports()}:
+            raise ValueError("port-not-found")
+        self.worker = DeviceWorker(self.events, port=body["port"], root=Path(body["root"]),
+                                   bindings=Path(body["bindings"]), demo=self.demo, wireless=wireless)
+        self.busy = True
+        self.worker.start()
+
+    def submit(self, action, body):
+        if not self.connected or self.busy or not self.worker or not self.worker.is_alive():
+            raise ValueError("device-not-ready")
+        if action == "light":
+            validate_light(body)
+        if action == "monitor-profile":
+            validate_monitor_profile(body)
+        self.worker.submit(action, body)
+        self.busy = True
 
     def dispatch(self, action, body):
         if action == "init":
@@ -92,127 +147,33 @@ class Backend:
             return dict(demo=self.demo, root=str(root), bindings=str(root / "host-bindings.json"), ports=self.ports())
         if action == "ports":
             return self.ports()
-        if action in ("monitor-setup-status", "monitor-setup-install", "monitor-setup-uninstall"):
-            from monitor_setup import MonitorSetup
-            setup = MonitorSetup()
-            if action == "monitor-setup-status":
-                status = setup.status()
-                if status["state"] == "ready":
-                    self.events.put(dict(kind="monitor-setup", update=None))
-                return status
-            if self.demo or self.connected or self.busy or self.worker and self.worker.is_alive():
-                raise ValueError("请断开设备后配置监控；演示模式不修改 Codex 配置。")
-            if action == "monitor-setup-install":
-                if not isinstance(body, dict) or set(body) != {"images"}:
-                    raise ValueError("invalid-monitor-setup-request")
-                return setup.install(body["images"])
-            return setup.uninstall()
+        if action in SETUP:
+            return self.configure_monitor(action, body)
         if action == "poll":
             return None
         if action == "paired-devices":
             from wireless_pairing import PairingStore
             return [] if self.demo else PairingStore().devices()
         if action == "forget-wireless":
-            if (self.demo or self.busy or self.connected or self.worker and self.worker.is_alive()
-                    or self.pairing_worker and self.pairing_worker.is_alive()):
-                raise ValueError("请先断开连接并等待当前操作完成。")
-            if not isinstance(body, dict) or set(body) != {"address", "version", "confirmed"} or body["confirmed"] is not True:
-                raise ValueError("请确认要从本机移除的设备。")
-            from wireless_pairing import PairingStore
-            PairingStore().forget(body["address"], body["version"])
-            return None
-        if action in ("pair", "re-pair", "inspect-wireless", "verify-wireless", "find-wireless", "relocate-wireless"):
-            fields = {"address", "code"} if action in ("pair", "re-pair") else {"address", "previous"} if action == "relocate-wireless" else {"address"}
-            if (self.demo or self.busy or self.connected or self.pairing_worker and self.pairing_worker.is_alive()
-                    or not isinstance(body, dict) or set(body) != fields
-                    or any(not isinstance(value, str) or "\0" in value for value in body.values())):
+            return self.forget_device(body)
+        if action in PAIRING_FIELDS:
+            if self.demo or self.in_use:
                 raise ValueError("invalid-pairing-request")
-            from wireless_pairing import endpoint, pair_device, inspect_pairing, RepairRequired, verify_device, relocate_device, PairingSocket
-            address = endpoint(body["address"])
-            previous = endpoint(body["previous"]) if action == "relocate-wireless" else None
-            code = body.get("code", "")
-            if action in ("pair", "re-pair") and (len(code) != 6 or not code.isascii() or not code.isdecimal()):
-                raise ValueError("配对码必须为六位数字")
-            def run_pairing():
-                try:
-                    def connect(address, pin=None):
-                        wire = PairingSocket(address, pin)
-                        self.pairing_socket = wire
-                        if self.pairing_stop.is_set():
-                            wire.close()
-                            raise ConnectionError("cancelled")
-                        return wire
-                    if action == "inspect-wireless":
-                        pairing_state = inspect_pairing(address, socket_factory=connect)
-                        self.events.put(dict(kind="pairing", ok=True, command=action, port=address, pairingState=pairing_state))
-                        return
-                    if action == "pair":
-                        pair_device(address, code, socket_factory=connect)
-                    elif action == "re-pair":
-                        pair_device(address, code, socket_factory=connect, replace=True)
-                    elif action == "find-wireless":
-                        from wireless_discovery import find_device
-                        address_found = find_device(address, stop=self.pairing_stop, socket_factory=connect)
-                    elif action == "relocate-wireless":
-                        address_found = relocate_device(previous, address, socket_factory=connect, stop=self.pairing_stop)
-                    else:
-                        verify_device(address, socket_factory=connect)
-                    self.events.put(dict(kind="pairing", ok=True, command=action,
-                                         port=address_found if action in ("find-wireless", "relocate-wireless") else address))
-                except RepairRequired:
-                    self.events.put(dict(kind="pairing", ok=False, command=action, port=address,
-                                         pairingState="repair-required", error="设备已有绑定，本机没有对应凭据。请点击重新配对，并使用屏幕上的新码确认。"))
-                except Exception:
-                    #  网络异常可能包含对端内容，不把原始异常或配对码写入操作记录 / Network errors may contain peer data; never log raw exceptions or pairing codes
-                    self.events.put(dict(kind="pairing", ok=False, command=action, port=address,
-                        error=("配对还没确认。请保留原记录，先点「验证连接」。需要新码时，等 Omi 联网后长按 Function 约 3 秒。"
-                               if action == "re-pair" else "无法检测设备配对状态：请确认 IP、局域网互通及设备在线，并退出其他电脑的 Omi。检测失败不代表设备未绑定。"
-                               if action == "inspect-wireless" else "未能在当前网络验证原设备。原配对记录已保留；请确认设备在线、没有其他电脑占用连接、网络未开启客户端隔离，再重试或手动更新地址。"
-                               if action in ("find-wireless", "relocate-wireless") else
-                               "无线验证未完成：已配对设备换网后，请点击重新查找；首次配对请核对地址和六位码。")))
-                finally:
-                    self.pairing_socket = None
+            self.pairing.start(action, body)
             self.busy = True
-            self.pairing_stop.clear()
-            self.pairing_worker = threading.Thread(target=run_pairing, name="omi-pairing")
-            self.pairing_worker.start()
+            return None
+        if action in CONNECT:
+            return self.connect(action, body)
+        if action in DEVICE_COMMANDS:
+            return self.submit(action, body)
+        if action == "disconnect":
+            if not self.worker or not self.worker.is_alive():
+                raise ValueError("device-not-ready")
+            self.busy = True
+            self.worker.stop()
             return None
         if action == "close":
-            self.close()
-            return None
-        if action in ("connect", "connect-wireless"):
-            if self.worker and self.worker.is_alive():
-                raise ValueError("connection-already-open")
-            if (not isinstance(body, dict) or set(body) != {"port", "root", "bindings"}
-                    or any(not isinstance(value, str) or not value or "\0" in value for value in body.values())):
-                raise ValueError("invalid-connection-settings")
-            wireless = action == "connect-wireless"
-            if wireless:
-                from wireless_pairing import PairingStore, endpoint
-                if self.demo or self.busy or not PairingStore().load(endpoint(body["port"])):
-                    raise ValueError("wireless-pairing-required")
-            elif body["port"] not in {port["device"] for port in self.ports()}:
-                raise ValueError("port-not-found")
-            self.worker = DeviceWorker(self.events, port=body["port"], root=Path(body["root"]),
-                                       bindings=Path(body["bindings"]), demo=self.demo, wireless=wireless)
-            self.busy = True
-            self.worker.start()
-            return None
-        if action == "disconnect":
-            if self.worker:
-                self.busy = True
-                self.worker.stop()
-            return None
-        if action in ("local", "monitor", "light", "monitor-profile", "monitor-profile-read"):
-            if not self.connected or self.busy or not self.worker or not self.worker.is_alive():
-                raise ValueError("device-not-ready")
-            if action == "light":
-                validate_light(body)
-            if action == "monitor-profile":
-                validate_monitor_profile(body)
-            self.worker.submit(action, body)
-            self.busy = True
-            return None
+            return self.close()
         raise ValueError("unknown-command")
 
     def call(self, message):
@@ -222,7 +183,7 @@ class Backend:
                     or not isinstance(message["action"], str)):
                 raise ValueError("invalid-request")
             action, body = message["action"], message["body"]
-            if action not in ("connect", "connect-wireless", "light", "monitor-profile", "pair", "re-pair", "inspect-wireless", "verify-wireless", "find-wireless", "relocate-wireless", "forget-wireless", "monitor-setup-install") and body is not None:
+            if action not in WITH_BODY and body is not None:
                 raise ValueError("unexpected-body")
             result = dict(ok=True, result=self.dispatch(action, body))
         except Exception as error:

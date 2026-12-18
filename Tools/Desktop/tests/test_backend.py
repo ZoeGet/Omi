@@ -158,8 +158,8 @@ class BackendTests(unittest.TestCase):
                 self.assertTrue(event["ok"])
                 self.assertEqual(event["port"], "wss://192.0.2.42:8443/pair")
                 operation.assert_called_once()
-                self.assertIs(operation.call_args.kwargs["stop"], self.backend.pairing_stop)
-            self.backend.pairing_worker.join()
+                self.assertIs(operation.call_args.kwargs["stop"], self.backend.pairing.stop)
+            self.backend.pairing.worker.join()
         self.assertFalse(self.request("relocate-wireless", dict(address="192.0.2.1"))["ok"])
         self.backend.connected = True
         self.assertFalse(self.request("find-wireless", dict(address="192.0.2.1"))["ok"])
@@ -172,6 +172,41 @@ class BackendTests(unittest.TestCase):
             self.assertTrue(self.request("re-pair", dict(address="192.0.2.1", code="123456"))["ok"])
             self.assertTrue(self.wait_for("pairing")["ok"])
             self.assertTrue(pair.call_args.kwargs["replace"])
+
+    def test_pairing_blocks_parallel_connection_and_close_releases_socket(self):
+        self.backend.demo = False
+        opened = threading.Event()
+        closed = threading.Event()
+        wire = Mock()
+        wire.close.side_effect = closed.set
+
+        def inspect(address, *, socket_factory):
+            socket_factory(address)
+            opened.set()
+            closed.wait(5)
+            raise ConnectionError("private")
+
+        with patch("wireless_pairing.inspect_pairing", side_effect=inspect), patch(
+                "wireless_pairing.PairingSocket", return_value=wire), patch.object(module, "DeviceWorker") as worker:
+            self.assertTrue(self.request("inspect-wireless", dict(address="192.0.2.1"))["ok"])
+            self.assertTrue(opened.wait(3))
+            self.assertFalse(self.request("connect", dict(port="test", root=".", bindings="."))["ok"])
+            self.assertFalse(self.request("pair", dict(address="192.0.2.1", code="123456"))["ok"])
+            worker.assert_not_called()
+            self.backend.close()
+        self.assertTrue(closed.is_set())
+        self.assertFalse(self.backend.pairing.active)
+        self.assertIsNone(self.backend.pairing.socket)
+        self.assertNotIn("private", str(self.backend.drain()))
+
+    def test_late_disconnect_cannot_leave_backend_busy(self):
+        self.backend.worker = Mock()
+        self.backend.worker.is_alive.return_value = False
+        self.backend.events.put(dict(kind="disconnected", releaseConfirmed=True))
+        self.request("disconnect")
+        self.assertFalse(self.backend.busy)
+        self.assertFalse(self.backend.connected)
+        self.backend.worker.stop.assert_not_called()
 
     def setUp(self):
         self.backend = module.Backend(demo=True)

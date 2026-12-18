@@ -4,6 +4,7 @@ import time
 
 from controller import ControlSession, SimulatedClient, demo_reader, open_usb, open_wifi
 
+DEVICE_COMMANDS = {"local", "monitor", "light", "monitor-profile", "monitor-profile-read"}
 RECONNECT_DELAYS = (2, 4, 8, 16, 30)
 
 
@@ -48,6 +49,10 @@ class DeviceWorker(threading.Thread):
         if monitor:
             self.session.monitor()
 
+    def announce_connection(self):
+        self.publish("connected", port=self.port, demo=self.demo, transport="wifi" if self.wireless else "usb")
+        self.status()
+
     def recover(self, error):
         with self.command_lock:
             self.recovering = True
@@ -77,14 +82,59 @@ class DeviceWorker(threading.Thread):
                 self.open(monitor)
                 if self.stopping.is_set():
                     return False
-                self.publish("connected", port=self.port, transport="wifi" if self.wireless else "usb")
-                self.status()
                 with self.command_lock:
                     self.recovering = False
+                self.announce_connection()
                 return True
             except Exception as next_error:
                 error = next_error
         raise RuntimeError("reconnect-exhausted") from None
+
+    def execute(self, command, payload):
+        if command == "local":
+            self.session.local()
+        elif command == "monitor":
+            self.session.monitor()
+        elif command == "monitor-profile-read":
+            self.session.read_monitor_profile()
+        elif command == "monitor-profile":
+            self.session.set_monitor_profile(payload)
+        elif command == "light":
+            self.session.light(payload)
+            if self.session.client.host.light_output_supported:
+                self.session.tick()
+                return True
+        else:
+            raise ValueError("unknown-command")
+        return False
+
+    def process_command(self, command, payload):
+        #  灯光回读已经完成一次心跳，不要紧接着重复请求 / A light readback doubles as a heartbeat
+        try:
+            refreshed = self.execute(command, payload)
+        except Exception as error:
+            self.publish("command", command=command, ok=False, error=str(error))
+            refreshed = False
+        else:
+            self.publish("command", command=command, ok=True)
+        self.status()
+        return refreshed
+
+    def release(self):
+        released = False
+        if self.session:
+            try:
+                self.session.close()
+                released = True
+            except Exception:
+                pass
+        if self.stream:
+            try:
+                self.stream.close()
+            except Exception:
+                released = False
+        monitor_off = bool(self.session and self.session.state and self.session.state.get("monitorOutput") == "disconnected")
+        self.publish("disconnected", releaseConfirmed=released, monitorOff=monitor_off)
 
     def run(self):
         try:
@@ -96,35 +146,17 @@ class DeviceWorker(threading.Thread):
             else:
                 if self.stopping.is_set():
                     return
-                self.publish("connected", port=self.port, demo=self.demo, transport="wifi" if self.wireless else "usb")
-                self.status()
+                self.announce_connection()
             next_tick = time.monotonic() + 1
             while not self.stopping.is_set():
                 try:
                     command, payload = self.commands.get(timeout=min(0.1, max(0, next_tick - time.monotonic())))
                 except queue.Empty:
                     command = None
-                if command:
-                    try:
-                        if command == "local":
-                            self.session.local()
-                        elif command == "monitor":
-                            self.session.monitor()
-                        elif command == "monitor-profile-read":
-                            self.session.read_monitor_profile()
-                        elif command == "monitor-profile":
-                            self.session.set_monitor_profile(payload)
-                        elif command == "light":
-                            self.session.light(payload)
-                            if self.session.client.host.light_output_supported:
-                                self.session.tick()
-                                next_tick = time.monotonic() + 1
-                        else:
-                            raise ValueError("unknown-command")
-                        self.publish("command", command=command, ok=True)
-                    except Exception as error:
-                        self.publish("command", command=command, ok=False, error=str(error))
-                    self.status()
+                if self.stopping.is_set():
+                    break
+                if command and self.process_command(command, payload):
+                    next_tick = time.monotonic() + 1
                 if time.monotonic() >= next_tick:
                     try:
                         self.session.tick()
@@ -137,14 +169,4 @@ class DeviceWorker(threading.Thread):
         except Exception as error:
             self.publish("connection-error", error=str(error))
         finally:
-            released = False
-            if self.session:
-                try:
-                    self.session.close()
-                    released = True
-                except Exception:
-                    pass
-            if self.stream:
-                self.stream.close()
-            monitor_off = bool(self.session and self.session.state and self.session.state.get("monitorOutput") == "disconnected")
-            self.publish("disconnected", releaseConfirmed=released, monitorOff=monitor_off)
+            self.release()

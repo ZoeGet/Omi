@@ -11,6 +11,29 @@ from controller import ControlSession, SimulatedClient
 
 
 class WorkerTests(unittest.TestCase):
+    def test_release_publishes_disconnect_even_when_transport_close_fails(self):
+        events = queue.Queue()
+        worker = DeviceWorker(events, port="test", root=Path("."), bindings=Path("."))
+        worker.session = Mock(state={"monitorOutput": "disconnected"})
+        worker.stream = Mock()
+        worker.stream.close.side_effect = OSError("closed")
+        worker.release()
+        worker.session.close.assert_called_once()
+        self.assertEqual(events.get_nowait(), dict(kind="disconnected", releaseConfirmed=False, monitorOff=True))
+
+    def test_stop_while_waiting_does_not_apply_a_queued_light(self):
+        worker = DeviceWorker(queue.Queue(), port="test", root=Path("."), bindings=Path("."))
+        worker.session = Mock(state={})
+
+        def cancel(**kwargs):
+            worker.stop()
+            return "light", {"effect": "rainbow"}
+
+        with patch.object(worker, "open"), patch.object(worker.commands, "get", side_effect=cancel):
+            worker.run()
+        worker.session.light.assert_not_called()
+        worker.session.close.assert_called_once()
+
     def test_recovery_reopens_transport_restores_fresh_monitor_and_drops_queued_light(self):
         for wireless in (False, True):
             with self.subTest(wireless=wireless):
