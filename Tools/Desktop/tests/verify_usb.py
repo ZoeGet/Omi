@@ -59,10 +59,8 @@ def main():
         control.client.observe(2)
         report["health"] = health.report
         report["diagnostics"] = control.client.diagnostics
-        healthy = (health.report["microphoneOk"] and not health.report["audioQueueProblem"]
-                   and not health.report["watchdogOrPanic"] and not health.report["unexpectedDebugWake"])
         applied = not args.exercise_lights or health.report["desktopLightCommands"] == 8
-        report["result"] = "pass" if healthy and applied else "incomplete"
+        report["result"] = "pass" if health.healthy and applied else "incomplete"
     except Exception as error:
         report.update(result="fail", error=str(error))
         if control:

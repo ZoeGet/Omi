@@ -10,7 +10,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_cards import TaskCards, render_title
 from protocol import Limits, ProtocolError, validate_snapshot, encode, envelope, token
-from simulator import DeviceSimulator, HostSession
+from host_session import HostSession
+from simulator import DeviceSimulator
 
 
 def body(count=6):

@@ -5,6 +5,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `protocol.py` | 有界解码、信封/快照校验、会话别名及有效期转换 |
+| `host_session.py` | USB、Wi-Fi 和模拟连接共用的握手、能力协商与应答校验 |
 | `simulator.py`、`demo.py` | 无设备模拟与重试/过期验证 |
 | `usb_client.py`、`bridge.py` | USB 确认/重连和真实 Hook 状态桥接 |
 | `wss_stream.py` | 已认证 WSS 字节流适配，复用 USB 的确认、重试及状态桥接 |

@@ -77,9 +77,7 @@ def main():
         control.client.observe(INTERVAL_SECONDS)
         check("explicit local mode restores saved light", control.state["monitorOutput"] == "local"
               and health.report["localLedFallbacks"] > before_local)
-        check("microphone and audio health", health.report["microphoneOk"] and health.report["audioSamples"] > 0
-              and not health.report["audioQueueProblem"] and not health.report["watchdogOrPanic"]
-              and not health.report["unexpectedDebugWake"])
+        check("system heartbeat without watchdog or panic", health.healthy)
         check("no USB timeout or decoding errors", control.client.diagnostics["replyTimeouts"] == 0
               and control.client.diagnostics["decodeIssues"] == 0)
         report["result"] = "pass"

@@ -336,7 +336,7 @@ describe('USB desktop', () => {
     await user.click(screen.getByRole('button', { name: '选择颜色 #FF0000' }));
     expect(screen.getByText('修改尚未应用')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '应用灯光' }));
-    bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'voice-active' });
+    bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'usb-priority' });
     await screen.findByText('没收到设备回复。修改还在，可以重试。');
   });
 
@@ -367,7 +367,7 @@ describe('USB desktop', () => {
     const profiles = Object.fromEntries(['working', 'waitingApproval', 'idle', 'unknown', 'offline'].map(key =>
       [key, { effect: 'solid', red: 255, green: 0, blue: 0, brightness: 240 }]));
     render(<App />);
-    const user = await connect(status({ brightnessLimit: 16, health: { microphoneState: 'off' },
+    const user = await connect(status({ brightnessLimit: 16, health: { systemHeartbeats: 1 },
       operations: ['light', 'monitorProfile'], monitorProfile: { revision: 3, profiles } }));
     expect(screen.queryByText(/语音优先|语音控制/)).toBeNull();
     await user.click(screen.getByRole('button', { name: '连接诊断' }));
@@ -611,9 +611,9 @@ describe('USB desktop', () => {
       await user.click(screen.getByRole('button', { name: '应用灯光' }));
       expect(lights().at(-1)?.[1].message.body).toEqual({ effect: 'centerExpand', red: 0, green: 0, blue: 255, brightness });
       expect(screen.queryByText('灯光已更新')).toBeNull();
-      bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'voice-active' }, status());
+      bridge.events.push({ kind: 'command', command: 'light', ok: false, error: 'usb-priority' }, status());
       await waitFor(() => expect((screen.getByRole('button', { name: '应用灯光' }) as HTMLButtonElement).disabled).toBe(false));
-      expect(screen.getByText('设备正在响应语音，请稍后再应用灯光。')).toBeTruthy();
+      expect(screen.getByText('USB 连接优先，请先断开 USB 控制再通过无线调灯。')).toBeTruthy();
     }
   });
 
@@ -668,7 +668,7 @@ describe('USB desktop', () => {
     expect((screen.getByRole('button', { name: '应用灯光' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('shows device status, recovers to local after voice and clears state on disconnect', async () => {
+  it('shows device status, recovers to local after device mode change and clears state on disconnect', async () => {
     render(<App />);
     const user = await connect(monitor());
     for (const [value, title] of [['working', '运行中'], ['waitingApproval', '等待操作'], ['unknown', '来源异常']]) {

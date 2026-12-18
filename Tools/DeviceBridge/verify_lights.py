@@ -2,9 +2,9 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import re
 
 from protocol import Limits, ProtocolError
+from bridge import Health
 from usb_client import UsbClient
 
 
@@ -99,23 +99,21 @@ def main():
             stream.open()
             report.update(run(client, args.dwell_seconds, args.observation_budget_ms,
                               args.check_lease))
-            log = args.log.read_bytes().decode("utf-8", "replace")
+            raw = args.log.read_bytes()
+            log = raw.decode("utf-8", "replace")
             expected = tuple("[LED] owner=monitor effect=center_expand status=" + state
                              for state in report["states"] if state != "unknown")
             report["ledTransitions"] = {state: state in log for state in expected}
             report["localFallback"] = "[LED] owner=local reason=fallback" in log
             if args.check_lease:
                 report["leaseFallbackVerified"] = log.count("[LED] owner=local reason=fallback") >= 2
-            report["health"] = dict(microphoneOk="mic=ok" in log,
-                                    audioQueueProblem=bool(re.search(r"(?:queued|dropped)=[1-9]", log)),
-                                    watchdogOrPanic=bool(re.search(r"task_wdt|Guru Meditation|panic'ed|abort\(\)", log)),
-                                    unexpectedDebugWake="serial wake trigger" in log)
+            health = Health(4096)
+            health.feed(raw)
+            report["health"] = health.report
             report["result"] = "pass" if (all(report["ledTransitions"].values())
                                          and report["localFallback"]
                                          and (not args.check_lease or report["leaseFallbackVerified"])
-                                         and report["health"]["microphoneOk"]
-                                         and not any(value for key, value in report["health"].items()
-                                                     if key != "microphoneOk")) else "incomplete"
+                                         and health.healthy) else "incomplete"
         except Exception as error:
             report.update(result="fail", errorType=type(error).__name__)
             raise

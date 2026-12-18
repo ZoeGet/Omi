@@ -24,7 +24,7 @@ class Stream:
         if self.short:
             return len(data) // 2
         if self.legacy:
-            self.buffer.extend(b"[SYS] alive mic=ok\n")
+            self.buffer.extend(b"[SYS] alive ms=1000 wifi=connected\n")
         elif data == DISCOVERY:
             self.buffer.extend(serial_frame(self.device.open(int(self.now * 1000)), self.device.limits))
         else:

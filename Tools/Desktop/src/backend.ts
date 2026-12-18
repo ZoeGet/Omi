@@ -61,7 +61,6 @@ const errors: Record<string, string> = {
   'monitor-profile-save-failed': '设备写入失败。请重新读取，检查灯效是否保存。',
   'monitor-profile-revision-exhausted': '设备配置版本已用尽，请联系维护者。',
   'monitor-mode-active': '请先切回「本地灯光」。',
-  'voice-active': '设备正在响应语音，请稍后再应用灯光。',
   'usb-priority': 'USB 连接优先，请先断开 USB 控制再通过无线调灯。',
   'wireless-pairing-required': '请先在无线配对页保存此设备。',
   'wireless-authentication-failed': '无法确认设备身份。如果换了网络，请到「无线配对」点「重新查找」。',

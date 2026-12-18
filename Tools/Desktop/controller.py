@@ -9,7 +9,7 @@ sys.path.insert(0, str(TOOLS / "DeviceBridge"))
 from bridge import Bridge, Health
 from state_view import LifecycleReader
 from protocol import Limits, ProtocolError, validate_light, validate_monitor_profile
-from simulator import DeviceSimulator, HostSession
+from host_session import HostSession
 from usb_client import UsbClient
 from weekly_quota import WeeklyQuota
 
@@ -178,6 +178,7 @@ class ControlSession:
 class SimulatedClient:
     def __init__(self):
         self.limits = Limits(MAX_JSON_BYTES, MAX_SESSIONS)
+        from simulator import DeviceSimulator
         self.device = DeviceSimulator(self.limits, lease_ms=5000,
                                       freshness_challenge=True, desktop_control=True, monitor_lights=True, monitor_green_off=True, monitor_profiles=True, task_cards=True)
         self.host = None

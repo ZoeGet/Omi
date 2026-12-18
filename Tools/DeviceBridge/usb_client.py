@@ -2,7 +2,7 @@ import time
 import math
 
 from protocol import ProtocolError, SerialDecoder, serial_frame
-from simulator import HostSession
+from host_session import HostSession
 
 
 DISCOVERY = b"\n@OMI ?\n"

@@ -4,7 +4,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from protocol import Limits, envelope
-from simulator import DeviceSimulator, HostSession
+from host_session import HostSession
+from simulator import DeviceSimulator
 
 
 class FreshnessChallengeTests(unittest.TestCase):

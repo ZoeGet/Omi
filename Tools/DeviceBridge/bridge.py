@@ -44,10 +44,8 @@ class Health:
         self.dropping = False
         self.protocol_counter_sink = protocol_counter_sink
         self.wall_clock = wall_clock
-        self.report = dict(microphoneOk=False, microphoneState=None, audioSamples=0, audioQueueProblem=False,
-                           watchdogOrPanic=False, unexpectedDebugWake=False, maxPollUs=None,
-                           monitorLedTransitions={}, localLedFallbacks=0, voiceLedTakeovers=0,
-                           wakeSweepStarts=0, recognizedCommandCounts={}, ledColorCommands={},
+        self.report = dict(systemHeartbeats=0, watchdogOrPanic=False, maxPollUs=None,
+                           monitorLedTransitions={}, localLedFallbacks=0,
                            desktopLightCommands=0, lastDesktopLight=None, monitorDisconnectOffs=0)
 
     def feed(self, data):
@@ -63,20 +61,15 @@ class Health:
                     self.buffer.clear()
                     self.dropping = True
 
+    @property
+    def healthy(self):
+        return self.report["systemHeartbeats"] > 0 and not self.report["watchdogOrPanic"]
+
     def line(self, text):
-        if text.startswith("[SYS]"):
-            mic = re.search(r"\bmic=(ok|off)\b", text)
-            if mic:
-                self.report["microphoneState"] = mic[1]
-                self.report["microphoneOk"] |= mic[1] == "ok"
-        audio = re.search(r"queued=(\d+) dropped=(\d+)", text)
-        if audio:
-            self.report["audioSamples"] += 1
-            self.report["audioQueueProblem"] |= any(int(value) for value in audio.groups())
+        if re.fullmatch(r"\[SYS\] alive ms=\d+ (?:\w+=\S+ )*wifi=(?:connected|offline|disabled)", text):
+            self.report["systemHeartbeats"] += 1
         if re.search(r"task_wdt|Guru Meditation|panic'ed|abort\(\)", text):
             self.report["watchdogOrPanic"] = True
-        if "serial wake trigger" in text:
-            self.report["unexpectedDebugWake"] = True
         poll = re.search(r"max_poll_us=(\d+)", text)
         if poll:
             self.report["maxPollUs"] = max(self.report["maxPollUs"] or 0, int(poll[1]))
@@ -102,20 +95,8 @@ class Health:
             counts[monitor[1]] = counts.get(monitor[1], 0) + 1
         if text == "[LED] owner=local reason=fallback":
             self.report["localLedFallbacks"] += 1
-        if text == "[LED] owner=local reason=voice":
-            self.report["voiceLedTakeovers"] += 1
         if text == "[LED] owner=off reason=monitor-disconnected":
             self.report["monitorDisconnectOffs"] += 1
-        if text == "[LED] owner=voice effect=sweep color=white":
-            self.report["wakeSweepStarts"] += 1
-        recognized = re.match(r"\[ASR\] detected id=(\d+)\b", text)
-        if recognized and 1 <= int(recognized[1]) <= 16:
-            counts = self.report["recognizedCommandCounts"]
-            counts[recognized[1]] = counts.get(recognized[1], 0) + 1
-        color = re.fullmatch(r"\[LED\] color=(red|green|blue|yellow|purple|cyan|white)", text)
-        if color:
-            counts = self.report["ledColorCommands"]
-            counts[color[1]] = counts.get(color[1], 0) + 1
         desktop = re.fullmatch(r"\[LED\] owner=desktop revision=(\d+) effect=(\d+) rgb=(\d+),(\d+),(\d+) brightness=(\d+)", text)
         if desktop:
             self.report["desktopLightCommands"] += 1

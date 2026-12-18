@@ -2,10 +2,10 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import re
 import time
 
 from protocol import Limits
+from bridge import Health
 from usb_client import UsbClient
 
 
@@ -76,14 +76,11 @@ def main():
             stream.open()
             report.update(run(client, args.observation_budget_ms))
             trace.flush()
-            log = args.log.read_bytes().decode("utf-8", "replace")
-            report["health"] = dict(microphoneOk="mic=ok" in log,
-                                    audioQueueProblem=bool(re.search(r"(?:queued|dropped)=[1-9]", log)),
-                                    watchdogOrPanic=bool(re.search(r"task_wdt|Guru Meditation|panic'ed|abort\(\)", log)),
-                                    unexpectedDebugWake="serial wake trigger" in log)
-            report["result"] = "pass" if (report["health"]["microphoneOk"]
-                                         and not any(value for key, value in report["health"].items()
-                                                     if key != "microphoneOk")) else "incomplete"
+            raw = args.log.read_bytes()
+            health = Health(4096)
+            health.feed(raw)
+            report["health"] = health.report
+            report["result"] = "pass" if health.healthy else "incomplete"
         except Exception as error:
             report.update(result="fail", errorType=type(error).__name__)
             raise

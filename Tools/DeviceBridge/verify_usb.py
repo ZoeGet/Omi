@@ -6,6 +6,7 @@ import re
 import time
 
 from protocol import Limits, serial_frame
+from bridge import Health
 from usb_client import UsbClient
 
 
@@ -86,11 +87,12 @@ def main():
         client.release()
         client.observe(args.observe_seconds)
         trace.flush()
-        text = args.log.read_bytes().decode("utf-8", "replace")
-        check("microphone_alive", "mic=ok" in text)
-        check("audio_frames_healthy", "queued=0 dropped=0" in text and not re.search(r"(?:queued|dropped)=[1-9]", text))
-        check("no_watchdog_or_panic", not re.search(r"task_wdt|Guru Meditation|panic'ed|abort\(\)", text))
-        check("frame_text_did_not_trigger_debug", "serial wake trigger" not in text)
+        raw = args.log.read_bytes()
+        text = raw.decode("utf-8", "replace")
+        health = Health(4096)
+        health.feed(raw)
+        check("system_heartbeat", health.report["systemHeartbeats"] > 0)
+        check("no_watchdog_or_panic", not health.report["watchdogOrPanic"])
         report["maxPollUs"] = max((int(value) for value in re.findall(r"max_poll_us=(\d+)", text)), default=None)
         report["minReportedHeap"] = min((int(value) for value in re.findall(r"heap=(\d+)", text)), default=None)
         report["result"] = "pass"

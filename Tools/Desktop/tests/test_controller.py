@@ -133,7 +133,7 @@ class ControllerTests(unittest.TestCase):
         self.client.device.monitor_profile["revision"] += 1
         self.control.monitor()
         self.assertEqual(self.control.monitor_profile["revision"], 2)
-        self.client.device.yield_monitor_to_voice()
+        self.control.local()
         self.control.tick()
         self.assertFalse(self.control.monitor_requested)
         self.assertEqual(self.control.monitor_profile["revision"], 2)
@@ -175,11 +175,11 @@ class ControllerTests(unittest.TestCase):
             self.control.light(setting())
         self.assertEqual(self.client.device.applied_lights, 0)
 
-    def test_invalid_or_voice_blocked_setting_is_not_recorded_as_success(self):
+    def test_invalid_or_usb_blocked_setting_is_not_recorded_as_success(self):
         with self.assertRaises(ProtocolError):
             self.control.light(setting(brightness=True))
-        self.client.device.voice_active = True
-        with self.assertRaisesRegex(ProtocolError, "voice-active"):
+        self.client.device.usb_priority = True
+        with self.assertRaisesRegex(ProtocolError, "usb-priority"):
             self.control.light(setting())
         self.assertIsNone(self.control.last_light)
         self.assertEqual(self.client.device.applied_lights, 0)
@@ -234,11 +234,11 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.control.state["monitorOutput"], "disconnected")
         self.assertFalse(self.control.state["leaseActive"])
 
-    def test_voice_takeover_exits_desktop_monitor_and_preserves_local_on_close(self):
+    def test_reported_local_output_exits_desktop_monitor_and_preserves_local_on_close(self):
         self.control.light(setting())
         self.control.monitor()
-        self.client.device.yield_monitor_to_voice()
-        self.control.tick()
+        with patch.object(self.client.device, "monitor_output", return_value="local"):
+            self.control.tick()
         self.assertFalse(self.control.monitor_requested)
         self.control.close()
         self.assertEqual(self.client.device.monitor_output(), "local")

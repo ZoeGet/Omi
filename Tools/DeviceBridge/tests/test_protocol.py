@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from protocol import (Limits, ProtocolError, SerialDecoder, SnapshotMapper, decode, decode_websocket,
                       encode, envelope, serial_frame, token, validate_snapshot, websocket_text)
-from simulator import DeviceSimulator, HostSession
+from host_session import HostSession
+from simulator import DeviceSimulator
 
 
 TEST_LIMITS = Limits(max_json_bytes=4096, max_sessions=16)
@@ -37,7 +38,7 @@ class CodecTests(unittest.TestCase):
     def test_mixed_logs_are_ignored_and_coalesced_frames_preserved(self):
         decoder = SerialDecoder(TEST_LIMITS)
         frame = serial_frame(self.message, TEST_LIMITS)
-        messages, issues = decoder.feed(b"[VOICE] w\nlog @OMI not a frame\n" + frame + frame.replace(b"\n", b"\r\n"))
+        messages, issues = decoder.feed(b"[SYS] alive\nlog @OMI not a frame\n" + frame + frame.replace(b"\n", b"\r\n"))
         self.assertEqual(messages, [self.message, self.message])
         self.assertEqual(issues, [])
 
@@ -83,6 +84,23 @@ class LightReadbackTests(unittest.TestCase):
         ack = self.device.receive(self.host.prepare("heartbeat", {}), now)
         ack["body"]["lightOutput"] = output
         return self.host.accept(ack)
+
+    def test_legacy_session_import_uses_the_same_class(self):
+        from simulator import HostSession as LegacySession
+        self.assertIs(LegacySession, HostSession)
+
+    def test_boot_rainbow_does_not_replace_saved_light_on_reconnect(self):
+        saved = dict(effect="solid", red=0, green=0, blue=255, brightness=24)
+        boot = dict(self.output, owner="local", source="none", status="", effect="rainbow",
+                    red=0, remainingSeconds=-1)
+        self.welcome = self.device.open(10)
+        self.welcome["body"].update(brightnessLimit=32, lightOutput=True, localPreset=saved)
+        self.host = HostSession(self.welcome, TEST_LIMITS)
+        self.host.accept(self.device.receive(self.host.prepare("hello", {"protocol": 1}), 11))
+        self.heartbeat(boot, 12)
+        self.assertEqual(self.host.light_output, boot)
+        self.assertEqual(self.host.local_preset, saved)
+        self.assertEqual(self.device.applied_lights, 0)
 
     def test_firmware_identity_is_optional_and_scoped_to_the_handshake(self):
         self.assertIsNone(self.host.firmware)

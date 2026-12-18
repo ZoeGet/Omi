@@ -6,7 +6,8 @@ from pathlib import Path
 
 from protocol import (Limits, ProtocolError, SerialDecoder, SnapshotMapper, decode_websocket,
                       serial_frame, websocket_text)
-from simulator import DeviceSimulator, HostSession
+from host_session import HostSession
+from simulator import DeviceSimulator
 
 
 def transfer(message, limits):
