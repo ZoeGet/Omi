@@ -10,8 +10,8 @@ import subprocess
 import sys
 import uuid
 
-from collector import atomic_json, monitor_lock
 from controller import default_monitor_root
+from collector import atomic_json, monitor_lock
 from make_hooks import EVENTS, handlers as hook_handlers
 from state_view import LifecycleReader
 
@@ -54,7 +54,7 @@ def running_images():
 class MonitorSetup:
     def __init__(self, *, home=None, data=None, runtime=None, root=None):
         self.home = Path(home or os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        self.data = Path(data or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "OmiPet")
+        self.data = Path(data) if data else default_monitor_root().parent
         self.root = Path(root or default_monitor_root()).resolve()
         self.hooks = self.home / "hooks.json"
         self.receipt = self.data / "monitor-setup.json"

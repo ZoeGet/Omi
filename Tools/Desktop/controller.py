@@ -1,5 +1,4 @@
 import copy
-import os
 from pathlib import Path
 import sys
 import time
@@ -7,6 +6,7 @@ import time
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / "DeviceBridge"))
 from bridge import Bridge, Health
+from collector import default_monitor_root
 from state_view import LifecycleReader
 from protocol import Limits, ProtocolError, validate_light, validate_monitor_profile
 from host_session import HostSession
@@ -20,10 +20,6 @@ TIMEOUT_SECONDS = 2
 RETRIES = 1
 MAX_AGE_SECONDS = 30
 DELIVERY_RESERVE_SECONDS = 8
-
-
-def default_monitor_root():
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "OmiPet/codex-monitor-probe-v2"
 
 
 class ControlSession:

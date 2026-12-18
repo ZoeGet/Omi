@@ -43,7 +43,7 @@
 2. 在 Codex 中审查并信任 Omi Hook；定义变化后按 Codex 提示重新审查。安装不自动授予信任。
 3. 让 Codex 执行普通操作，再检测；只有本次安装收到真实事件且宿主关联正常才显示就绪。
 
-采集器独立安装在 `%LOCALAPPDATA%/OmiPet/monitor-runtime/<安装ID>/`。安装程序备份并合并用户级 Hook，保留其他工具的配置。`CODEX_HOME` 默认使用 `~/.codex`。
+采集器独立安装在 `%LOCALAPPDATA%/Omi/monitor-runtime/<安装ID>/`。安装程序备份并合并用户级 Hook，保留其他工具的配置。`CODEX_HOME` 默认使用 `~/.codex`。
 
 启动时，Omi 检查所选 Codex 程序的路径。同一安装位置只有一个可识别的新版本时，程序会在校验通过后更新路径。若出现信任提示，请审查 Hook，并在执行一次普通操作后重新检测。详见[监控诊断](https://github.com/ZoeGet/Omi/blob/main/Tools/CodexMonitor/README.md#监控诊断)。
 

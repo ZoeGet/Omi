@@ -2,13 +2,12 @@ import argparse
 from datetime import datetime, timezone
 import json
 import math
-import os
 from pathlib import Path
 import time
 
 from process_probe import check as check_process
 from process_probe import valid_identity
-from collector import aggregate, monitor_lock
+from collector import aggregate, default_monitor_root, monitor_lock
 
 
 STATUSES = {"working", "waitingApproval", "idle", "offline", "unknown"}
@@ -267,8 +266,7 @@ def positive_seconds(value):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Read-only observation view; never proves process liveness")
-    parser.add_argument("--root", type=Path,
-                        default=Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2")
+    parser.add_argument("--root", type=Path, default=default_monitor_root())
     parser.add_argument("--max-age-seconds", type=positive_seconds,
                         help="Explicit observation budget; omitted means display unknown")
     parser.add_argument("--source-unavailable", action="store_true",

@@ -11,6 +11,10 @@ import sys
 import time
 
 
+def default_monitor_root():
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Omi/codex-monitor-probe-v2"
+
+
 def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
@@ -244,8 +248,7 @@ def collect(root, payload, *, on_publish=None):
 
 def main(*, root=None, handler=collect):
     if root is None:
-        root = Path(os.environ.get("OMIPET_CODEX_MONITOR_DIR") or
-                    Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2")
+        root = Path(os.environ.get("OMIPET_CODEX_MONITOR_DIR") or default_monitor_root())
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
         if not isinstance(payload, dict):

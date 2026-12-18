@@ -2,7 +2,6 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 
 
@@ -102,9 +101,10 @@ def audit(root, target_session_id=None, turn_id=None):
 
 
 if __name__ == "__main__":
+    from collector import default_monitor_root
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", type=Path,
-                        default=Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2")
+    parser.add_argument("--root", type=Path, default=default_monitor_root())
     parser.add_argument("--output", type=Path)
     parser.add_argument("--session")
     parser.add_argument("--turn")

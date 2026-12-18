@@ -55,7 +55,7 @@ python Tools/CodexMonitor/state_view.py --source-unavailable
 
 ## 本地数据与隐私 / Local data and privacy
 
-默认数据目录为 `%LOCALAPPDATA%/OmiPet/codex-monitor-probe-v2`。可通过环境变量 `OMIPET_CODEX_MONITOR_DIR` 指定独立目录。
+默认数据目录为 `%LOCALAPPDATA%/Omi/codex-monitor-probe-v2`。可通过环境变量 `OMIPET_CODEX_MONITOR_DIR` 指定独立目录。
 
 - `events.jsonl`：收到的生命周期元数据及处理结果。
 - `sessions/*.json`：各会话的轮次和工具关联状态。

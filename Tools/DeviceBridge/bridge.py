@@ -4,7 +4,6 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 import math
-import os
 from pathlib import Path
 import re
 import sys
@@ -16,6 +15,7 @@ from usb_client import UsbClient
 from task_cards import TaskCards
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "CodexMonitor"))
+from collector import default_monitor_root
 from state_view import read_bindings, read_bound_view, read_view
 
 
@@ -344,7 +344,7 @@ class Bridge:
 def main():
     parser = argparse.ArgumentParser(description="Foreground observations-only Codex USB bridge; no light commands")
     parser.add_argument("--port", required=True)
-    parser.add_argument("--root", type=Path, default=Path(os.environ["LOCALAPPDATA"]) / "OmiPet/codex-monitor-probe-v2")
+    parser.add_argument("--root", type=Path, default=default_monitor_root())
     parser.add_argument("--max-json-bytes", type=int, required=True)
     parser.add_argument("--max-sessions", type=int, required=True)
     parser.add_argument("--interval-seconds", type=positive_seconds, required=True)

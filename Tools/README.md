@@ -17,4 +17,4 @@
 
 后台通过 `--collect-hook` 接收 Codex 事件。安装时备份并合并用户级 Hook，使用前请在 Codex 中审查并信任 Omi Hook。开启监控后，设备最多显示四张任务卡，详见[会话容量](CodexMonitor/README.md#会话容量)。
 
-为兼容已有安装，本机数据目录沿用 `OmiPet`。请妥善保管配对凭据、监控记录与备份。软件和素材的许可范围见[仓库首页](../README.md#许可与素材--license-and-assets)。
+本机数据保存在 `%LOCALAPPDATA%/Omi/`。请妥善保管配对凭据、监控记录与备份。软件和素材的许可范围见[仓库首页](../README.md#许可与素材--license-and-assets)。

@@ -146,7 +146,7 @@ class PairingStore:
     _version_key = os.urandom(32)
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else Path(os.environ["LOCALAPPDATA"]) / "OmiPet/pairing.sqlite3"
+        self.path = Path(path) if path else Path(os.environ["LOCALAPPDATA"]) / "Omi/pairing.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.open() as db:
             db.execute("CREATE TABLE IF NOT EXISTS devices (address TEXT PRIMARY KEY, record BLOB NOT NULL, confirmed INTEGER NOT NULL)")

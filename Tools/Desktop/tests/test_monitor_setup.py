@@ -12,6 +12,24 @@ from make_hooks import EVENTS
 
 
 class SetupTests(unittest.TestCase):
+    def test_default_paths_share_omi_data_directory(self):
+        from wireless_pairing import PairingStore
+
+        with patch.dict("os.environ", LOCALAPPDATA=str(self.base)):
+            setup = MonitorSetup(home=self.setup.home, runtime=self.runtime)
+            data = self.base / "Omi"
+            root = data / "codex-monitor-probe-v2"
+            paths = setup.install([str(self.image)])
+            self.assertEqual(setup.receipt, data / "monitor-setup.json")
+            self.assertEqual(PairingStore().path, data / "pairing.sqlite3")
+            self.assertEqual(Path(paths["root"]), root)
+            self.assertEqual(Path(paths["bindings"]), root / "host-bindings.json")
+            receipt = setup.owned()
+            runtime = Path(receipt["runtime"])
+            self.assertEqual(runtime.parent, data / "monitor-runtime")
+            self.assertEqual(Path(read_json(runtime / "host-binding-config.json")["root"]), root)
+            self.assertFalse((self.base / "OmiPet").exists())
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

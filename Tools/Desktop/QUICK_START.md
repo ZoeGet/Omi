@@ -80,11 +80,13 @@
 
 ## 本地数据与隐私
 
-为兼容已有安装，数据目录沿用 `OmiPet`，无需改名或删除。采集组件会复制到 `%LOCALAPPDATA%/OmiPet/monitor-runtime/<安装ID>/` 的版本化目录。之后移动解压文件夹不影响已配置的采集器。请不要手动删除这个运行目录。
+采集组件会复制到 `%LOCALAPPDATA%/Omi/monitor-runtime/<安装ID>/` 的版本化目录。之后移动解压文件夹不影响已配置的采集器。请不要手动删除这个运行目录。
 
 设置页可重新检测、修复/更新或卸载接入。Codex 更新导致程序路径变化时，重新选择实际程序并修复；Hook 定义变化后按 Codex 提示重新信任。卸载仅移除本程序管理的 Hook 和未修改的运行组件，保留其他 Hook、备份和历史状态；被占用或修改的组件会保留并提示。
 
-备份位于 `%LOCALAPPDATA%/OmiPet/monitor-backups/`。监控元数据默认位于 `%LOCALAPPDATA%/OmiPet/codex-monitor-probe-v2/`，保存会话/轮次/工具调用标识、事件、工作目录、权限模式、派生状态及宿主关联；不保存提示词、工具参数和回复正文。配对凭据位于 `%LOCALAPPDATA%/OmiPet/pairing.sqlite3`。这些目录和配置备份可能含个人路径/标识，不包含在分发包中，也不应直接发到 Issue。
+从使用 `OmiPet` 目录的旧版升级时，先备份旧数据目录，再用旧版卸载 Omi 监控并退出托盘。确认 `%LOCALAPPDATA%/Omi` 尚不存在后，将旧目录改名为 `Omi`，再用新版安装监控并在 Codex 中检查新 Hook。若两个目录同时存在，请保留两边的数据，避免覆盖配对记录。
+
+备份位于 `%LOCALAPPDATA%/Omi/monitor-backups/`。监控元数据默认位于 `%LOCALAPPDATA%/Omi/codex-monitor-probe-v2/`，保存会话/轮次/工具调用标识、事件、工作目录、权限模式、派生状态及宿主关联；不保存提示词、工具参数和回复正文。配对凭据位于 `%LOCALAPPDATA%/Omi/pairing.sqlite3`。这些目录和配置备份可能含个人路径/标识，不包含在分发包中，也不应直接发到 Issue。
 
 任务标题不写入采集器历史，支持任务屏时仅转为可识读位图经 USB 或已认证 WSS 发往设备。标题索引不可用时回退为会话编号。位图仍包含标题信息，请留意设备摆放位置。
 
