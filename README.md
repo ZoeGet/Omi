@@ -54,12 +54,12 @@ PCB_1 的两版固件都支持上述功能。日常使用选 **`omi`**，开发�
 ### 从源码开发
 
 ```powershell
-git clone --recurse-submodules https://github.com/ZoeGet/Omi.git
+git clone https://github.com/ZoeGet/Omi.git
 cd Omi
 pio run -d Firmware
 ```
 
-先安装 PlatformIO。以上命令构建默认固件 `omi`。构建诊断版请运行 `pio run -d Firmware -e omi-debug`。在已有仓库中可用 `git submodule update --init --recursive` 初始化子模块。工具链、引脚和烧录步骤见[固件开发](Firmware/README.md)。
+先安装 PlatformIO。以上命令构建默认固件 `omi`。构建诊断版请运行 `pio run -d Firmware -e omi-debug`。工具链、引脚和烧录步骤见[固件开发](Firmware/README.md)。
 
 ## 监控状态与隐私 / Monitoring and privacy
 

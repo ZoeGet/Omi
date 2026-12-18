@@ -43,14 +43,13 @@ class ProtocolTransport {
   SessionView view() const { return session_.view(); }
   const TaskScreen* taskScreen() const { return session_.taskScreen(); }
   LocalLightCommand localLightCommand() const { return session_.localLightCommand(); }
-  void allowLocalLightCommand(bool allowed, const char* reason = "voice-active") { session_.allowLocalLightCommand(allowed, reason); }
+  void allowLocalLightCommand(bool allowed, const char* reason = "monitor-mode-active") { session_.allowLocalLightCommand(allowed, reason); }
   bool takeLocalSelection() { return session_.takeLocalSelection(); }
   MonitorOutput monitorOutput() const { return session_.monitorOutput(); }
-  void yieldMonitorToVoice() { session_.yieldMonitorToVoice(); }
   const TransportStats& stats() const { return stats_; }
 
   template <class Port, class NewToken>
-  void poll(Port& port, uint64_t now, std::size_t rxBudget, NewToken newToken, void (*debugWake)()) {
+  void poll(Port& port, uint64_t now, std::size_t rxBudget, NewToken newToken) {
     if (!session_.advance(now)) { disconnect(); return; }
     if (!port.plugged()) {
       if (!linkDownActive_) {
@@ -85,8 +84,7 @@ class ProtocolTransport {
       const int byte = port.read();
       if (byte < 0) break;
       const FeedResult result = framer_.feed(static_cast<uint8_t>(byte));
-      if (result == FeedResult::DebugWake) { if (debugWake) debugWake(); }
-      else if (result == FeedResult::FrameReady) {
+      if (result == FeedResult::FrameReady) {
         if (framer_.frameLength() == 1 && framer_.frame()[0] == '?') {
           char channel[33];
           newToken(channel);

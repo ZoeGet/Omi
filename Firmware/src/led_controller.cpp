@@ -396,7 +396,7 @@ void EffectController::setSolid(uint8_t red, uint8_t green, uint8_t blue) {
 
 //  使用最近一次保存的常亮颜色 / Use the most recently saved solid color
 void EffectController::setSolid() {
-  //  切换模式后立即绘制一帧，让语音命令无需等待下一次 loop() / Render immediately after switching so a voice command does not wait for the next loop
+  //  切换模式后立即绘制一帧，无需等待下一轮 / Render immediately after a mode change
   selectMode(EffectMode::Solid);
   render(millis(), true);
 }

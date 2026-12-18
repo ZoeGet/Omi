@@ -391,10 +391,13 @@ class WirelessPairingTests(unittest.TestCase):
         config = configparser.ConfigParser()
         config.read(output, encoding="utf-8")
         settings = config["env:esp32-s3-devkitc-1"]
-        self.assertFalse(Path(settings["board_build.esp-idf.sdkconfig_path"]).is_relative_to(build))
-        defaults = output.with_suffix(".defaults").read_text(encoding="utf-8")
-        for flag in ("HTTPD_WS_SUPPORT", "MBEDTLS_ECJPAKE_C", "MBEDTLS_HKDF_C"):
-            self.assertIn(f"CONFIG_{flag}=y", defaults)
+        self.assertEqual(settings["framework"], "arduino")
+        self.assertFalse(output.is_relative_to(build))
+        self.assertFalse(output.with_suffix(".defaults").exists())
+        flags = settings["build_flags"].split()
+        for flag in ("OMIPET_WIFI_PAIRING", "CONFIG_MBEDTLS_ECJPAKE_C", "CONFIG_MBEDTLS_HKDF_C"):
+            self.assertIn(f"-D{flag}=1", flags)
+        self.assertNotIn("-DOMIPET_WIFI_CONTROL=1", flags)
 
 
 if __name__ == "__main__":

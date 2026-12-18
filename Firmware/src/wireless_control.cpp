@@ -101,7 +101,6 @@ SessionView wirelessControlView() { return session ? session->view() : SessionVi
 const TaskScreen* wirelessTaskScreen() { return session ? session->taskScreen() : nullptr; }
 MonitorOutput wirelessMonitorOutput() { return session ? session->monitorOutput() : MonitorOutput::Local; }
 LocalLightCommand wirelessLocalLightCommand() { return session ? session->localLightCommand() : LocalLightCommand{}; }
-void yieldWirelessMonitorToVoice() { if (session) session->yieldMonitorToVoice(); }
 bool takeWirelessLocalSelection() { return session && session->takeLocalSelection(); }
 }
 #endif

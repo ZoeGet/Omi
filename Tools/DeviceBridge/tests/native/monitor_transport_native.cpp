@@ -17,18 +17,18 @@ int main() {
          MonitorTransport::Usb);
   const OmiPetLed::LightArbitrationPolicy restore{
       OmiPetLed::LightFallback::Local, OmiPetLed::LightFallback::Local};
-  assert(OmiPetLed::arbitrateLight(usb, false, restore).owner ==
+  assert(OmiPetLed::arbitrateLight(usb, restore).owner ==
          OmiPetLed::LightOwner::Local);
   std::puts("PASS active_usb_blocks_wifi_even_when_usb_status_unknown");
 
   usb = {"local", "unknown", false, 2, 2};
   assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::Wifi);
-  assert(OmiPetLed::arbitrateLight(wifi, false, restore).status ==
+  assert(OmiPetLed::arbitrateLight(wifi, restore).status ==
          OmiPetLed::MonitorLightStatus::WaitingApproval);
-  assert(OmiPetLed::arbitrateLight(wifi, true, restore).owner ==
+  assert(OmiPetLed::arbitrateLight(wifi, restore, OmiPetProtocol::MonitorOutput::Local).owner ==
          OmiPetLed::LightOwner::Local);
-  std::puts("PASS usb_exit_promotes_authenticated_wifi_but_voice_stays_first");
+  std::puts("PASS usb_exit_promotes_authenticated_wifi_until_local_selection");
 
   assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, false) ==
          MonitorTransport::None);

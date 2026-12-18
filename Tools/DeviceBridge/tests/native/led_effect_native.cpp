@@ -63,26 +63,26 @@ int main() {
   std::puts("PASS local_effect_restored_without_mutation");
 
   local.setSolid(0, 0, 255);
-  OmiPetLed::EffectController wake(strip);
-  wake.begin();
-  wake.setSweep(255, 255, 255);
-  assert(wake.mode() == OmiPetLed::EffectMode::Sweep);
+  OmiPetLed::EffectController overlay(strip);
+  overlay.begin();
+  overlay.setSweep(255, 255, 255);
+  assert(overlay.mode() == OmiPetLed::EffectMode::Sweep);
   assert(local.mode() == OmiPetLed::EffectMode::Solid);
   center = strip.pixels().getPixelColor(6);
   assert(center != 0 && ((center >> 16) & 0xff) == ((center >> 8) & 0xff) &&
          ((center >> 8) & 0xff) == (center & 0xff));
-  const uint32_t wakeShows = strip.pixels().showCount();
+  const uint32_t overlayShows = strip.pixels().showCount();
   gNowMs += 100;
-  wake.update();
-  assert(strip.pixels().showCount() > wakeShows);
+  overlay.update();
+  assert(strip.pixels().showCount() > overlayShows);
   local.refresh();
   assert(strip.pixels().getPixelColor(6) == strip.pixels().getPixelColor(0));
   assert((strip.pixels().getPixelColor(6) & 0x00ffff00) == 0);
   assert((strip.pixels().getPixelColor(6) & 0xff) != 0);
-  std::puts("PASS white_wake_sweep_preserves_blue_solid");
+  std::puts("PASS white_overlay_sweep_preserves_blue_solid");
 
   local.setOff();
-  wake.setSweep(255, 255, 255);
+  overlay.setSweep(255, 255, 255);
   local.refresh();
   for (uint16_t index = 0; index < OmiPetLed::kLedCount; ++index) {
     assert(strip.pixels().getPixelColor(index) == 0);

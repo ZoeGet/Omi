@@ -72,13 +72,8 @@ int main(int argc, char** argv) {
     OmiPetUi::setDateTime(true, 2026, 10, 22, 14, 28); tick();
     OmiPetUi::setNetworkStatus(true, false, "synthetic"); tick();
     require(snapshot() == home, "offline hint fully erased on recovery");
-    OmiPetUi::setVoiceStatus("LISTENING"); tick();
-    require(snapshot() != home, "listening page visible");
-    if (argc > 2) dump((std::string(argv[2]) + ".listening").c_str());
-    OmiPetUi::setVoiceStatus("IDLE"); tick();
-    require(snapshot() == home, "voice restores dashboard");
     unsigned writes = lcd.writes;
-    OmiPetUi::setVoiceStatus(nullptr); tick(); tick();
+    OmiPetUi::setPairingCode(nullptr, 0); tick(); tick();
     require(lcd.writes == writes, "null or unchanged inputs do not draw");
     OmiPetProtocol::TaskScreen screen;
     screen.available = true; screen.active = 6;
@@ -151,11 +146,8 @@ int main(int argc, char** argv) {
     OmiPetUi::setPairingCode("111111", 301, nullptr); tick();
     require(snapshot() == local, "oversized pairing window clears code");
     OmiPetUi::setPairingCode("111111", 120, "192.0.2.9"); tick();
-    OmiPetUi::setVoiceStatus("LISTENING"); tick(); before = snapshot();
     OmiPetUi::setPairingCode(nullptr, 0); tick();
-    require(snapshot() != before, "pairing exit restores listening");
-    OmiPetUi::setVoiceStatus("IDLE"); tick();
-    require(snapshot() == local, "pairing and voice restore dashboard");
+    require(snapshot() == local, "pairing restores dashboard");
     screen.available = false;
     OmiPetUi::setTaskScreen(true, true, &screen); tick();
     const Frame unavailable = snapshot();
@@ -172,7 +164,6 @@ int main(int argc, char** argv) {
       OmiPetUi::setDateTime(i % 4 != 0, 2026, 10, 22, i, (i * 17) % 60); tick();
       OmiPetUi::setBatteryStatus((i * 7) % 101, i % 3 != 0); tick();
       OmiPetUi::setNetworkStatus(i % 3 == 0, i % 3 == 1, "synthetic"); tick();
-      OmiPetUi::setVoiceStatus(i % 2 ? "PAIR UNREADY" : "IDLE"); tick();
       matchesFullDraw();
       screen.available = i % 4 != 0; screen.active = i % 7;
       screen.hasLabels = i % 2 != 0;
@@ -192,8 +183,8 @@ int main(int argc, char** argv) {
     }
     OmiPetUi::setTaskScreen(false, false, nullptr); tick();
     writes = lcd.writes;
-    OmiPetUi::setVoiceStatus("LISTENING");
-    require(lcd.writes == writes, "voice setter never blocks on screen transfer");
+    OmiPetUi::setPairingCode("654321", 180, "192.0.2.2");
+    require(lcd.writes == writes, "pairing setter never blocks on screen transfer");
     transfers = lcd.bitmaps;
     OmiPetUi::update();
     require(lcd.bitmaps == transfers + 1, "page transition transfers one bounded chunk per loop");
@@ -205,7 +196,6 @@ int main(int argc, char** argv) {
     tick(); matchesFullDraw();
     OmiPetUi::setPairingCode(nullptr, 0);
     OmiPetUi::update();
-    OmiPetUi::setVoiceStatus("IDLE");
     tick(); matchesFullDraw();
     require(lcd.maxFill == 1, "no clear-before-draw anywhere");
     require(lcd.maxBitmap <= 206 * 50, "original buffer budget preserved");

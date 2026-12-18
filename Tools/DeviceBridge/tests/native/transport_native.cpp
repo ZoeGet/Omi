@@ -10,8 +10,7 @@
 
 namespace {
 void require(bool value, const char* reason) { if (!value) throw std::runtime_error(reason); }
-unsigned wakes = 0, generation = 0;
-void wake() { ++wakes; }
+unsigned generation = 0;
 void token(char* value) { std::snprintf(value, 33, "%032x", ++generation); }
 struct Port {
   bool cable = true, canSend = true, shortWrite = false;
@@ -38,7 +37,7 @@ struct Fixture {
   explicit Fixture(uint32_t graceMs = 0) : transport("11111111111111111111111111111111", 16, 8, 1000, graceMs) {}
   void poll(uint64_t now) {
     const std::size_t before = port.reads;
-    transport.poll(port, now, 64, token, wake);
+    transport.poll(port, now, 64, token);
     require(port.reads - before <= 64, "bounded RX");
   }
   void drain(uint64_t now) { while (port.available()) poll(now); }
@@ -62,12 +61,11 @@ const char* snapshot = "{\"revision\":1,\"validForMs\":10,\"sourceLiveness\":\"u
 void handshakeAndIsolation() {
   Fixture f; f.hello();
   require(f.transport.view().lastSequence == 1, "hello committed");
-  const unsigned before = wakes;
   f.port.add(f.request(2, "snapshot", snapshot)); f.drain(2);
-  require(wakes == before, "frame w isolated");
   require(std::string(f.transport.view().displayStatus) == "working", "snapshot applied");
+  const auto count = f.port.output.size();
   f.port.add("w"); f.drain(3);
-  require(wakes == before + 1, "external debug preserved");
+  require(f.port.output.size() == count && f.transport.view().lastSequence == 2, "unframed input ignored");
   for (const auto& frame : f.port.output) require(frame.substr(0, 6) == "\n@OMI " && frame.back() == '\n', "atomic framed output");
   f.port.add("\n@OMI {}\n"); f.drain(4);
   require(f.transport.stats().lastSessionFailure == static_cast<uint32_t>(OmiPetProtocol::SessionResult::InvalidInput), "session rejection diagnostics");
@@ -95,10 +93,9 @@ void staleReplyDropped() {
 }
 void disconnectAndPartialFrame() {
   Fixture f; f.hello(); f.port.add("@OMI {\"unfinished\":"); f.drain(2);
-  const unsigned before = wakes;
   f.port.cable = false; f.poll(3); f.port.cable = true;
   f.port.add("working}\n"); f.drain(4);
-  require(wakes == before && !f.transport.view().leaseActive, "disconnect drops residual frame");
+  require(!f.transport.view().leaseActive, "disconnect drops residual frame");
   const std::string old = f.channel; f.open(5);
   require(old != f.channel, "reconnect rotates channel");
 }

@@ -76,17 +76,32 @@ def tick_function(text):
     return text[start:end]
 
 
-if __name__ == "__main__":
+def generate(source, output, *, tx_test):
+    if output.resolve() == source.resolve():
+        raise ValueError("Output must differ from the installed SDK source")
+    patched = patch_source(source.read_bytes(), tx_test=tx_test)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if not output.exists() or output.read_bytes() != patched:
+        output.write_bytes(patched)
+    return patched
+
+
+if "Import" in globals():
+    Import("env")
+    mode = env.GetProjectOption("custom_usb_patch")
+    if mode not in ("sof", "sof_tx"):
+        raise ValueError("Unknown USB patch mode")
+    #  仅在本环境替换编译输入，保留 SDK 原文件 / Replace the build input only for this environment, leaving the SDK intact
+    core = Path(env.PioPlatform().get_package_dir("framework-arduinoespressif32")) / "cores/esp32/HWCDC.cpp"
+    output = Path(env.subst("$BUILD_DIR")) / "omi-usb/HWCDC.cpp"
+    generate(core, output, tx_test=mode == "sof_tx")
+    env.AddBuildMiddleware(lambda node: env.File(str(output)), "*/HWCDC.cpp")
+elif __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate an isolated, audited HWCDC source copy; never edit the installed SDK")
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--tx-test", action="store_true")
     args = parser.parse_args()
-    if args.source.resolve() == args.output.resolve():
-        parser.error("Output must differ from the installed SDK source")
-    patched = patch_source(args.source.read_bytes(), tx_test=args.tx_test)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    if not args.output.exists() or args.output.read_bytes() != patched:
-        args.output.write_bytes(patched)
+    patched = generate(args.source, args.output, tx_test=args.tx_test)
     print(json.dumps(dict(usbSofFix="consecutive-misses", originalSha256=EXPECTED_SHA256,
                          patchedSha256=hashlib.sha256(patched).hexdigest(), sdkThresholdUnchanged=True)))

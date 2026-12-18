@@ -2,6 +2,7 @@
 #include "wireless_control.h"
 #if OMIPET_WIFI_PAIRING
 #include <Arduino.h>
+#include <PairingCrypto.h>
 #include <WiFi.h>
 #include <atomic>
 #include <memory>
@@ -452,11 +453,7 @@ void updateWirelessPairing(bool connected) {
     openedAt = nowMs();
     const bool opened = boot.openByRequest(openedAt, randomWord, nullptr);
     openFailed = !opened;
-#if OMIPET_PCB1_WIRELESS
     Serial.printf("[PAIR] open=%u source=Function paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
-#else
-    Serial.printf("[PAIR] open=%u source=voice paired=%u ip=%s port=8443\n", opened, paired, WiFi.localIP().toString().c_str());
-#endif
   }
   const auto now = nowMs();
   boot.advance(now);
@@ -482,8 +479,6 @@ void updateWirelessPairing(bool connected) {
   }
   if (!code[0] && !windowShown) return;
   windowShown = code[0] != 0;
-#else
-  if (openFailed) OmiPetUi::setVoiceStatus("PAIR UNREADY");
 #endif
   OmiPetUi::setPairingCode(code[0] ? code : nullptr, (remaining + 999) / 1000, WiFi.localIP().toString().c_str());
 }

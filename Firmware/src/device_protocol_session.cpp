@@ -363,7 +363,6 @@ MonitorOutput ProtocolSession::monitorOutput() const {
 void ProtocolSession::disconnect() {
   opened_ = false;
   state_ = State{};
-  voiceSuppressed_ = false;
   localSelected_ = false;
   cJSON_Delete(lastRequest_);
   lastRequest_ = nullptr;
@@ -501,7 +500,6 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
   }
   State next = state_;
   bool nextMonitorSelected = monitorSelected_;
-  bool nextVoiceSuppressed = voiceSuppressed_;
   LocalLightCommand nextLight = light_;
   bool lightChanged = false;
   MonitorProfiles nextProfiles;
@@ -564,7 +562,7 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
         next.snapshotValidity = validity;
         next.display = display;
         next.monitor = next.leaseActive = true;
-        if (!voiceSuppressed_) nextMonitorSelected = true;
+        nextMonitorSelected = true;
         next.leaseStart = now_;
         ok = true;
       }
@@ -607,7 +605,7 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
           next.leaseActive = true;
           next.leaseStart = now_;
           ok = lightChanged = true;
-          nextMonitorSelected = nextVoiceSuppressed = false;
+          nextMonitorSelected = false;
         }
       }
     }
@@ -626,7 +624,6 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
           next.monitor = false;
           next.leaseActive = false;
           if (!disconnectRelease) nextMonitorSelected = false;
-          nextVoiceSuppressed = false;
         }
         else { next.leaseActive = true; next.leaseStart = now_; }
       }
@@ -643,7 +640,6 @@ SessionResult ProtocolSession::receive(const char* data, std::size_t length, uin
   if (result == SessionResult::Reply && consume) {
     state_ = next;
     monitorSelected_ = nextMonitorSelected;
-    voiceSuppressed_ = nextVoiceSuppressed;
     cJSON_Delete(lastRequest_);
     lastRequest_ = request;
     request = nullptr;

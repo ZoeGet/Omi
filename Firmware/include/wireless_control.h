@@ -16,7 +16,6 @@ SessionView wirelessControlView();
 const TaskScreen* wirelessTaskScreen();
 MonitorOutput wirelessMonitorOutput();
 LocalLightCommand wirelessLocalLightCommand();
-void yieldWirelessMonitorToVoice();
 bool takeWirelessLocalSelection();
 }
 #endif

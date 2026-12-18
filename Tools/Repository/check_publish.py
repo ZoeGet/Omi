@@ -32,7 +32,7 @@ def findings(name, data):
             or path.is_relative_to("tools/desktop/src-tauri/target")
             or path.is_relative_to("tools/desktop/src-tauri/gen")
             or path.name in BLOCKED_NAMES or path.name.startswith((".env", "codex-clipboard-", "host-bindings", "collector-error-"))
-            or (path.name.startswith("sdkconfig") and path.name != "sdkconfig.defaults")
+            or path.name.startswith("sdkconfig")
             or (re.search(r"credential|secret|password", path.name, re.I) and path.suffix.lower() not in {".py", ".h", ".cpp"})):
         yield "local-only path"
     for category, pattern in PATTERNS.items():

@@ -49,7 +49,7 @@ SerialFramer<OMIPET_PROTOCOL_MAX_JSON_BYTES> gFramer;
 #endif
 }  //  内部命名空间 / Internal namespace
 
-void pollSerialExperiment(void (*debugWake)(), bool localLightAllowed, const char* reason) {
+void pollSerialExperiment(bool localLightAllowed, const char* reason) {
 #if OMIPET_PROTOCOL_USB
   if (!gBuffersReady) return;
   const uint64_t start = static_cast<uint64_t>(esp_timer_get_time());
@@ -66,7 +66,7 @@ void pollSerialExperiment(void (*debugWake)(), bool localLightAllowed, const cha
   if (gBusReset.exchange(false)) { ++gBusResets; gTransport->disconnect(); }
   UsbPort port;
   gTransport->allowLocalLightCommand(localLightAllowed, reason);
-  gTransport->poll(port, start / 1000, OMIPET_PROTOCOL_RX_BYTES_PER_LOOP, newToken, debugWake);
+  gTransport->poll(port, start / 1000, OMIPET_PROTOCOL_RX_BYTES_PER_LOOP, newToken);
   const uint64_t elapsed = static_cast<uint64_t>(esp_timer_get_time()) - start;
   if (elapsed > gMaxPollUs) gMaxPollUs = elapsed;
 #else
@@ -76,9 +76,7 @@ void pollSerialExperiment(void (*debugWake)(), bool localLightAllowed, const cha
     const int input = Serial.read();
     if (input < 0) return;
     const FeedResult result = gFramer.feed(static_cast<uint8_t>(input));
-    if (result == FeedResult::DebugWake) {
-      if (debugWake) debugWake();
-    } else if (result == FeedResult::FrameReady) {
+    if (result == FeedResult::FrameReady) {
       EnvelopeInfo info;
       const EnvelopeResult inspected = inspectEnvelope(gFramer.frame(), gFramer.frameLength(),
                                                        OMIPET_PROTOCOL_MAX_JSON_DEPTH, info);
@@ -138,9 +136,6 @@ MonitorOutput usbMonitorOutput() {
   return gTransport ? gTransport->monitorOutput() : MonitorOutput::Local;
 }
 
-void yieldUsbMonitorToVoice() {
-  if (gTransport) gTransport->yieldMonitorToVoice();
-}
 bool takeUsbLocalSelection() { return gTransport && gTransport->takeLocalSelection(); }
 #endif
 

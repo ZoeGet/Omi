@@ -1,5 +1,6 @@
 #include "NV3007_Display.h"
 #include "omi_pet_ui.h"
+#include "omi_ui_font.h"
 
 #include <array>
 #include <cassert>
@@ -147,6 +148,15 @@ int main() {
     setPairingCode("012345", 299, "10.0.0.1");
     assert(checkedFrame() != tick);
     setPairingCode(nullptr, 0);
+    setPairingNotice("配对未就绪  请稍后重试");
+    assert(checkedFrame() != pair);
+    for (const auto ch : U"配对未就绪请稍后重试") {
+      if (!ch) break;
+      bool found = false;
+      for (const auto& glyph : OmiPetUiFont::kGlyphs)
+        if (glyph.size == 18 && glyph.codepoint == ch) found = true;
+      assert(found);
+    }
     setPairingNotice("配对成功");
     assert(checkedFrame() != pair);
     setPairingNotice(nullptr);

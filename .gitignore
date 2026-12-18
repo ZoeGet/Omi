@@ -137,9 +137,7 @@ tmp/
 Firmware/managed_components/
 Firmware/sdkconfig
 Firmware/target/
-Firmware/include/generated_multinet_commands.h
 Firmware/compile_commands.json
 
 # ESP-IDF generated machine-specific configuration
 Firmware/sdkconfig.*
-!Firmware/sdkconfig.defaults

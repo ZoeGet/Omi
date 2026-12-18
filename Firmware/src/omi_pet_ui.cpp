@@ -34,13 +34,12 @@ constexpr uint16_t kAmber = OmiPetDisplay::Display::color565(244, 199, 107);
 uint16_t gBuffer[206 * 50];
 int gX = 0, gY = 0, gWidth = 0, gHeight = 0;
 bool gStarted = false;
-enum class Page { Dashboard, Tasks, Listening, Pairing };
+enum class Page { Dashboard, Tasks, Pairing };
 struct UiState {
   char temperature[16] = "--";
   char humidity[8] = "--";
   char clock[6] = "--:--";
   char date[24] = "----/--/--";
-  char voice[24] = "IDLE";
   bool timeValid = false;
   bool network = false;
   bool provisioning = false;
@@ -80,7 +79,6 @@ Page page() {
   return gSelectedPage;
 #else
   if (gState.tasks) return Page::Tasks;
-  if (std::strcmp(gState.voice, "LISTENING") == 0) return Page::Listening;
   return Page::Dashboard;
 #endif
 }
@@ -189,23 +187,14 @@ void monochrome(const uint8_t* pixels, int x, int y, int width, int height, uint
 #if OMIPET_PCB1_DAILY
 #include "omi_orange_ui.inc"
 #else
-void face(int x, int y, bool listening) {
+void face(int x, int y) {
   rect(x, y, 66, 56, kSurface, 18);
-  rect(x + 15, y + 18, 8, listening ? 18 : 13, kAccent, 4);
-  rect(x + 43, y + 18, 8, listening ? 18 : 13, kAccent, 4);
+  rect(x + 15, y + 18, 8, 13, kAccent, 4);
+  rect(x + 43, y + 18, 8, 13, kAccent, 4);
   rect(x + 29, y + 39, 2, 3, kAccent);
   rect(x + 31, y + 41, 6, 2, kAccent);
   rect(x + 37, y + 39, 2, 3, kAccent);
 }
-
-#if !OMIPET_PCB1
-const char* voiceLabel() {
-  if (std::strcmp(gState.voice, "LISTENING") == 0) return "正在聆听";
-  if (std::strcmp(gState.voice, "PAIR UNREADY") == 0) return "配对未就绪";
-  if (std::strcmp(gState.voice, "IDLE") == 0) return "语音就绪";
-  return gState.voice;
-}
-#endif
 
 //  顶栏绘制与局部刷新共用坐标 / Shared positions for header drawing and partial updates
 constexpr int kQuotaValueX = 227;
@@ -235,7 +224,7 @@ void header(Page current) {
     text(weekly, kQuotaValueX, 19, 14, gTasks.weeklyRemaining >= 0 ? kText : kMuted);
 #endif
   } else {
-    std::snprintf(label, sizeof(label), "%s", current == Page::Pairing ? "设备配对" : current == Page::Listening ? "离线语音" : "桌面伙伴");
+    std::snprintf(label, sizeof(label), "%s", current == Page::Pairing ? "设备配对" : "桌面伙伴");
   }
   text(label, layout.labelX, 19, 14, kMuted);
 #if OMIPET_POWER_UI
@@ -261,12 +250,6 @@ void header(Page current) {
 #endif
   const char* network = gState.network ? "已连接" : gState.provisioning ? "配网中" : "离线";
   text(network, layout.networkRight - textWidth(network, 14), 19, 14, gState.network ? kAccent : kMuted);
-#if !OMIPET_PCB1
-  rect(299, 8, 1, 12, kLine);
-  const char* voice = voiceLabel();
-  if (textWidth(voice, 14) <= 70) text(voice, 305, 19, 14, kMuted);
-  else text("VOICE", 305, 19, 14, kMuted);
-#endif
   rect(380, 7, 24, 12, kLine, 3);
   rect(405, 11, 2, 4, kMuted);
   if (gState.batteryValid) {
@@ -277,7 +260,7 @@ void header(Page current) {
 }
 
 void dashboard() {
-  face(18, 56, false);
+  face(18, 56);
   text(gState.clock, 101, 88, 43);
   text(gState.date, 104, 111, 11, kMuted);
   rect(257, 43, 1, 85, kLine);
@@ -317,15 +300,6 @@ void tasks() {
   }
 }
 
-void listening() {
-  face(23, 52, true);
-  text("我在听", 111, 69, 27);
-  text("试试说「亮一点」", 111, 98, 14, kMuted);
-  const int heights[] = {12, 24, 38, 28, 16};
-  for (unsigned i = 0; i < 5; ++i) rect(332 + i * 11, 81 - heights[i] / 2, 5, heights[i], kAccent, 2);
-  text("离线语音", 358, 120, 14, kMuted);
-}
-
 void pairing() {
 #if OMIPET_PCB1_WIRELESS
   if (gState.pairingNotice) {
@@ -353,7 +327,6 @@ void drawPage() {
   header(current);
   if (current == Page::Dashboard) dashboard();
   else if (current == Page::Tasks) tasks();
-  else if (current == Page::Listening) listening();
   else pairing();
 }
 
@@ -387,7 +360,7 @@ bool sameState() {
 #endif
   if (changed(gState.temperature, gRendered.temperature) || changed(gState.humidity, gRendered.humidity) ||
       changed(gState.clock, gRendered.clock) || changed(gState.date, gRendered.date) ||
-      changed(gState.voice, gRendered.voice) || changed(gState.pairingCode, gRendered.pairingCode) ||
+      changed(gState.pairingCode, gRendered.pairingCode) ||
       changed(gState.pairingAddress, gRendered.pairingAddress) || gState.timeValid != gRendered.timeValid ||
       gState.network != gRendered.network || gState.provisioning != gRendered.provisioning ||
       gState.batteryValid != gRendered.batteryValid || gState.battery != gRendered.battery ||
@@ -433,7 +406,7 @@ void refresh() {
       gRenderedTasks = gTasks;
       gRenderedPage = current;
     }
-    //  每轮只传一块，避免唤醒绘制拖长确认音；中途更新后补绘 / Transfer one chunk per loop to protect acknowledgement timing; repaint if data changes mid-transition
+    //  每轮只传一块，中途更新后补绘 / Transfer one chunk per loop and repaint on changes
     gFullStale = gFullStale || !sameState();
     constexpr int kRows = sizeof(gBuffer) / sizeof(gBuffer[0]) / kWidth;
     const int height = std::min(kRows, kHeight - gFullRow);
@@ -508,9 +481,6 @@ void refresh() {
     if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN) flush(303, 4, 72, 19);
     if (gState.centivolts != gRendered.centivolts) flush(183, 4, 58, 19);
 #endif
-#endif
-#if !OMIPET_PCB1
-    if (changed(gState.voice, gRendered.voice)) flush(305, 4, 70, 19);
 #endif
     if (current == Page::Tasks) {
       if (gTasks.active != gRenderedTasks.active)
@@ -626,11 +596,6 @@ void setDateTime(bool valid, int year, int month, int day, int hour, int minute)
     std::strcpy(gState.clock, "--:--");
     std::strcpy(gState.date, "----/--/--");
   }
-}
-
-void setVoiceStatus(const char* statusText) {
-  if (!statusText) return;
-  std::snprintf(gState.voice, sizeof(gState.voice), "%s", statusText);
 }
 
 #if OMIPET_PCB1_WIRELESS

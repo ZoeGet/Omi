@@ -56,11 +56,11 @@ int main() {
   exchange(session, 3, "light", "{\"effect\":\"off\",\"red\":0,\"green\":0,\"blue\":0,\"brightness\":256}", "invalid-light-setting");
   require(session.localLightCommand().revision == 1, "invalid setting unchanged");
   session.allowLocalLightCommand(false);
-  exchange(session, 4, "light", light, "voice-active");
+  exchange(session, 4, "light", light, "monitor-mode-active");
   session.allowLocalLightCommand(true);
   exchange(session, 5, "snapshot", "{\"revision\":1,\"validForMs\":0,\"sourceLiveness\":\"unverified\",\"overallStatus\":\"unknown\",\"sessions\":[]}", "ok");
   exchange(session, 6, "light", light, "monitor-mode-active");
-  require(session.localLightCommand().revision == 1, "monitor and voice cannot be overridden");
+  require(session.localLightCommand().revision == 1, "monitor sessions cannot be overridden");
   exchange(session, 7, "release", "{}", "ok");
   exchange(session, 8, "light", light, "ok");
   require(session.localLightCommand().revision == 2, "release enables manual command");
@@ -70,5 +70,5 @@ int main() {
   require(session.localLightCommand().revision == 2 && !session.takeLocalSelection(), "USB blocks wireless manual ownership");
   session.disconnect();
   require(session.localLightCommand().revision == 2, "disconnect does not replay or erase local setting");
-  std::cout << "PASS desktop_monitor_and_voice_lock_manual_settings_until_release\n";
+  std::cout << "PASS desktop_monitor_lock_manual_settings_until_release\n";
 }

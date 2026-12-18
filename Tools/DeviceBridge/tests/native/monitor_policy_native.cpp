@@ -37,7 +37,7 @@ struct Fixture {
     check(session.receive(raw.data(), raw.size(), now, output, sizeof(output)) == SessionResult::Reply);
     check(std::strstr(output, ok ? "\"ok\":true" : "\"ok\":false") != nullptr);
   }
-  LightDecision light() { return arbitrateLight(session.view(), false, policy, session.monitorOutput()); }
+  LightDecision light() { return arbitrateLight(session.view(), policy, session.monitorOutput()); }
 };
 }
 
@@ -48,7 +48,7 @@ int main() {
   check(source.light().owner == LightOwner::Monitor && source.light().status == MonitorLightStatus::Idle);
   for (const char* status : {"unknown", "offline", "idle"}) {
     SessionView view{"monitor", status, true, 1, 1};
-    check(arbitrateLight(view, false, policy).status == MonitorLightStatus::Idle);
+    check(arbitrateLight(view, policy).status == MonitorLightStatus::Idle);
   }
   source.session.advance(5001);
   check(source.light().owner == LightOwner::Off);
@@ -77,16 +77,15 @@ int main() {
   check(link.light().owner == LightOwner::Local);
   std::cout << "PASS disconnect_off_survives_handshake_but_explicit_local_restores_local\n";
 
-  Fixture voice;
-  voice.send(2, "snapshot", unknown, 1);
-  voice.session.yieldMonitorToVoice();
-  voice.send(3, "snapshot", nextUnknown, 2);
-  check(voice.light().owner == LightOwner::Local);
-  voice.send(4, "release", "{\"disconnect\":true}", 3);
-  check(voice.light().owner == LightOwner::Local);
-  voice.session.disconnect();
-  check(voice.light().owner == LightOwner::Local);
-  std::cout << "PASS voice_exits_monitor_without_disconnection_overwriting_local_light\n";
+  Fixture repeated;
+  repeated.send(2, "snapshot", unknown, 1);
+  repeated.send(3, "snapshot", nextUnknown, 2);
+  check(repeated.light().owner == LightOwner::Monitor);
+  repeated.send(4, "release", "{\"disconnect\":true}", 3);
+  check(repeated.light().owner == LightOwner::Off);
+  repeated.session.disconnect();
+  check(repeated.light().owner == LightOwner::Off);
+  std::cout << "PASS disconnect_after_repeated_snapshots_turns_off\n";
 
   Fixture atomic;
   const std::string raw = atomic.request(2, "snapshot", unknown);

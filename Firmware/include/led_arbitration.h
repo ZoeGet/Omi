@@ -27,21 +27,6 @@ struct MonitorLightRgb {
   uint8_t blue;
 };
 
-//  语音接管持续到当前监控连接退出，后续快照不能立即抢回灯带 / Keep voice ownership until the current monitor connection exits
-class VoiceLightOverride {
- public:
-  void onVoiceInteraction() { active_ = true; }
-  bool observe(const OmiPetProtocol::SessionView& view) {
-    if (!view.mode || std::strcmp(view.mode, "monitor") != 0 || !view.leaseActive) {
-      active_ = false;
-    }
-    return active_;
-  }
-
- private:
-  bool active_ = false;
-};
-
 //  仅为已确认的三种活动状态给出颜色，其他状态必须回退 / Map only the three confirmed active states; all others must fall back
 inline bool monitorLightRgb(MonitorLightStatus status, MonitorLightRgb& color) {
   switch (status) {
@@ -62,16 +47,15 @@ inline MonitorLightStatus parseMonitorLightStatus(const char* status) {
   return MonitorLightStatus::Unknown;
 }
 
-//  调用方显式提供本地优先权和未知/离线回退策略 / Callers explicitly supply local override and unknown/offline fallback policies
+//  根据监控输出和回退策略选择灯光来源 / Select the light owner from monitor output and fallback policy
 inline LightDecision arbitrateLight(const OmiPetProtocol::SessionView& view,
-                                    bool localOverride,
                                     LightArbitrationPolicy policy,
                                     OmiPetProtocol::MonitorOutput output = OmiPetProtocol::MonitorOutput::Connected) {
   if (output == OmiPetProtocol::MonitorOutput::Local) return {LightOwner::Local, MonitorLightStatus::Unknown};
-  if (!localOverride && output == OmiPetProtocol::MonitorOutput::Disconnected) {
+  if (output == OmiPetProtocol::MonitorOutput::Disconnected) {
     return {LightOwner::Off, MonitorLightStatus::Unknown};
   }
-  if (localOverride || !view.mode || std::strcmp(view.mode, "monitor") != 0 ||
+  if (!view.mode || std::strcmp(view.mode, "monitor") != 0 ||
       !view.leaseActive) {
     return {LightOwner::Local, MonitorLightStatus::Unknown};
   }

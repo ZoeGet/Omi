@@ -170,10 +170,9 @@ int main() {
   using namespace OmiPetLed;
   const LightArbitrationPolicy policy{LightFallback::Green, LightFallback::Green};
   usb.disconnect();
-  require(arbitrateLight(usb.view(), false, policy, usb.monitorOutput()).owner == LightOwner::Off, "disconnect always off");
-  wifi.yieldMonitorToVoice();
-  require(wifi.monitorOutput() == MonitorOutput::Local, "voice keeps priority");
-  std::cout << "PASS monitor_profiles_conflict_failures_monitor_disconnect_and_voice\n";
+  require(arbitrateLight(usb.view(), policy, usb.monitorOutput()).owner == LightOwner::Off, "disconnect always off");
+  require(wifi.monitorOutput() == MonitorOutput::Connected, "USB disconnect leaves Wi-Fi monitoring active");
+  std::cout << "PASS monitor_profiles_conflict_failures_monitor_disconnect_and_wifi\n";
   const auto good = durable;
   const auto count = writes;
   LocalLightCommand light;

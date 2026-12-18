@@ -11,8 +11,15 @@
 | 项目 | 工具链版本 |
 | --- | --- |
 | PlatformIO 平台 | Espressif32 6.12.0，固定于 `platformio.ini` |
-| 框架 | Arduino + ESP-IDF 4.4.7 |
+| 框架 | Arduino-ESP32 2.0.17，应用主频 160 MHz |
 | Arduino 包 | `3.20017.241212+sha.dcc1105b`（包版本，不是核心语义版本） |
+
+两版均通过 PlatformIO 的 `framework = arduino` 构建。Arduino 包提供预编译的 ESP32-S3 SDK。项目在构建目录生成带 SOF 计数和 USB 发送修正的 `HWCDC.cpp`，安装目录中的驱动保持原样。
+
+### 随固件提供的源码
+
+- [PairingCrypto](lib/PairingCrypto) 使用 Mbed TLS 2.28.7 的 `library/ecjpake.c`、`hkdf.c` 和 `common.h`，为六位码配对提供 EC-JPAKE 和 HKDF。文件来自 PlatformIO `framework-espidf` 3.40407.240606 的 `components/mbedtls/mbedtls`，按 [Apache-2.0](lib/PairingCrypto/LICENSE) 使用。
+- [UART0 控制台](src/uart_only) 取自同一包中的 ESP-IDF 4.4.7，按 [Apache-2.0](src/uart_only/LICENSE) 使用。包含 `vfs/vfs_console.c`、`vfs/private_include/esp_vfs_private.h`、`esp_system/panic.c` 和 `esp_system/port/include/port/panic_funcs.h`。两个 C 文件在加载 SDK 配置后关闭 USB 副控制台，系统日志走 UART0，USB 留给 Omi 协议和应用诊断。
 
 ## 设备界面
 
@@ -29,7 +36,7 @@
 | `omi`（默认） | `pio run -d Firmware` | `Firmware/.pio/build/omi/firmware.bin` |
 | `omi-debug` | `pio run -d Firmware -e omi-debug` | `Firmware/.pio/build/omi-debug/firmware.bin` |
 
-`omi-debug` 继承 `omi`，启用串口诊断 `OMIPET_DIAGNOSTICS=1` 和定时关灯 `OMIPET_LED_TEST_TIMER=1`。两版共用屏幕读数、温湿度补偿、通信协议和桌面软件。每次 USB 或 Wi-Fi 握手都会报告固件名称和版本号，版本号来自 `Firmware/CMakeLists.txt` 中的 `PROJECT_VER`。
+`omi-debug` 继承 `omi`，启用串口诊断 `OMIPET_DIAGNOSTICS=1` 和定时关灯 `OMIPET_LED_TEST_TIMER=1`。两版共用屏幕读数、温湿度补偿、通信协议和桌面软件。每次 USB 或 Wi-Fi 握手都会报告固件名称和版本号，版本号来自 `platformio.ini` 中的 `OMIPET_FIRMWARE_VERSION`。
 
 ### 串口诊断
 

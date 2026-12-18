@@ -26,8 +26,6 @@ void setNetworkStatus(bool connected, bool provisioning, const char* ssid);
 //  更新联网时间和日期显示 / Update the network time and date display
 void setDateTime(bool valid, int year, int month, int day, int hour, int minute);
 
-//  更新语音交互状态显示 / Update the voice interaction status display
-void setVoiceStatus(const char* statusText);
 
 //  绘制或清除六位配对码；仅负责显示，不开启网络配对 / Show or clear a six-digit pairing code; display only, without enabling network pairing
 void setPairingCode(const char* sixDigits, uint16_t secondsRemaining, const char* address = nullptr);

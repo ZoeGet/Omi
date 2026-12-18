@@ -22,20 +22,25 @@ class Pcb1ConfigurationTests(unittest.TestCase):
         self.assertEqual(debug["extends"], "env:omi")
         self.assertEqual(debug["build_flags"].split(),
                          ["${env:omi.build_flags}", "-DOMIPET_DIAGNOSTICS=1", "-DOMIPET_LED_TEST_TIMER=1"])
+        self.assertEqual(config["env"]["framework"], "arduino")
+        self.assertEqual(config["env"]["board_build.f_cpu"], "160000000L")
+        self.assertEqual(production["extra_scripts"], "pre:scripts/usb_sof_fix.py")
+        self.assertEqual(production["custom_usb_patch"], "sof_tx")
         for section in (config["env"], production):
-            self.assertNotIn("extra_scripts", section)
             self.assertNotIn("OMIPET_DIAGNOSTICS", section["build_flags"])
             self.assertNotIn("OMIPET_LED_TEST_TIMER", section["build_flags"])
         self.assertIn("-DOMIPET_PROTOCOL_USB=1", production["build_flags"].split())
         self.assertIn("-DOMIPET_MONITOR_GREEN_OFF=1", production["build_flags"].split())
-        args = production["board_build.cmake_extra_args"].split()
-        for flag in ("PCB1", "PCB1_DAILY", "USB_SOF_FIX", "USB_TX_TEST", "USB_CONSOLE_TEST",
+        args = production["build_flags"].split()
+        for flag in ("PCB1", "PCB1_DAILY", "BATTERY_FILTER",
                      "RAINBOW_TEST", "NETWORK_TASK_TEST", "POWER_PROBE", "POWER_UI",
                      "BATTERY_MANAGEMENT", "PCB1_WIRELESS", "WIFI_PAIRING", "WIFI_CONTROL",
                      "LIGHT_READBACK", "WEEKLY_QUOTA", "AHT20_ENCLOSURE"):
-            self.assertIn(f"-DOMIPET_{flag}=ON", args)
+            self.assertIn(f"-DOMIPET_{flag}=1", args)
+        for primitive in ("ECJPAKE", "HKDF"):
+            self.assertIn(f"-DCONFIG_MBEDTLS_{primitive}_C=1", args)
         for flag in ("BOOT_RAINBOW_10MIN", "RMT_BLACK", "OFFLINE_LED_TEST", "AHT20_NO_OFFSETS"):
-            self.assertNotIn(f"-DOMIPET_{flag}=ON", args)
+            self.assertNotIn(f"-DOMIPET_{flag}=1", args)
 
 class SofFixTests(unittest.TestCase):
     @classmethod
@@ -114,12 +119,14 @@ class SofFixTests(unittest.TestCase):
                 self.assertEqual(config["platformio"]["default_envs"], "esp32-s3-devkitc-1")
                 self.assertEqual(set(config.sections()), {"platformio", "env:esp32-s3-devkitc-1"})
                 options = config["env:esp32-s3-devkitc-1"]
-                self.assertEqual(options["extra_scripts"], "pre:scripts/generate_model.py")
+                self.assertEqual(options["framework"], "arduino")
+                self.assertEqual("extra_scripts" in options, enabled)
                 self.assertNotIn("OMIPET_MONITOR_LIGHTS", options["build_flags"])
                 self.assertNotIn("OMIPET_DIAGNOSTICS", options["build_flags"])
-                self.assertEqual("board_build.cmake_extra_args" in options, enabled)
+                self.assertEqual("custom_usb_patch" in options, enabled)
                 if enabled:
-                    self.assertEqual(options["board_build.cmake_extra_args"], "-DOMIPET_USB_SOF_FIX=ON")
+                    self.assertEqual(options["extra_scripts"], "pre:scripts/usb_sof_fix.py")
+                    self.assertEqual(options["custom_usb_patch"], "sof")
             self.assertEqual(stable.read_bytes(), original)
 
     def test_link_grace_requires_explicit_valid_usb_budget(self):

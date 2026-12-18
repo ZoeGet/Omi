@@ -76,13 +76,6 @@ def main():
         run(check + usb_flags + ["-UOMIPET_PROTOCOL_WRITE_WAIT_MS", "-DOMIPET_PROTOCOL_WRITE_WAIT_MS=0"],
             source='#include "protocol_experiment_config.h"\n', success=False)
         sanitizer = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
-        main_source = (repository / "Firmware/src/main.cpp").read_text(encoding="utf-8")
-        loop_start = main_source.index("while (", main_source.index("void updateCommandAudioFrames()"))
-        loop_end = main_source.index(" {", loop_start)
-        (output / "audio_budget_loop.h").write_text(main_source[loop_start:loop_end] + "\n", encoding="utf-8")
-        run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-             "-I" + path(output), path(native / "audio_budget_native.cpp"), "-o", path(output / "audio_budget_native")])
-        audio_result = run([path(output / "audio_budget_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(native / "task_ui"), "-I" + path(includes),
              path(native / "task_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
@@ -265,7 +258,6 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
         print(arbiter_result.stdout, end="")
         print(effect_result.stdout, end="")
         print(cutoff_output, end="")
-        print(audio_result.stdout, end="")
         print(task_ui_result.stdout, end="")
         print(lcd_result.stdout, end="")
         print(power_result.stdout, end="")
@@ -287,7 +279,6 @@ void tick(bool sof) { USB_SERIAL_JTAG.int_raw.sof_int_raw = sof ? 1 : 0; usb_ser
                       arbiterTests=[line[5:] for line in arbiter_result.stdout.splitlines() if line.startswith("PASS ")],
                       effectTests=[line[5:] for line in effect_result.stdout.splitlines() if line.startswith("PASS ")],
                       cutoffTests=[line[5:] for line in cutoff_output.splitlines() if line.startswith("PASS ")],
-                      audioBudgetTests=[line[5:] for line in audio_result.stdout.splitlines() if line.startswith("PASS ")],
                       taskUiTests=[line[5:] for line in task_ui_result.stdout.splitlines() if line.startswith("PASS ")],
                       powerProbeTests=[line[5:] for line in power_result.stdout.splitlines() if line.startswith("PASS ")],
                       powerUiTests=[line[5:] for line in power_ui_tests if line.startswith("PASS ")],

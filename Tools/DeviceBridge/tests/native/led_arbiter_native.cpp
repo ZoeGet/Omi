@@ -10,7 +10,6 @@ using OmiPetLed::MonitorLightStatus;
 using OmiPetLed::MonitorLightRgb;
 using OmiPetLed::arbitrateLight;
 using OmiPetLed::monitorLightRgb;
-using OmiPetLed::VoiceLightOverride;
 using OmiPetProtocol::SessionView;
 
 int main() {
@@ -18,15 +17,15 @@ int main() {
   const LightArbitrationPolicy dark{LightFallback::Off, LightFallback::Off};
   SessionView view{"local", "unknown", false, 0, 0};
 
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Local);
   view = {"monitor", "working", true, 1, 1};
-  LightDecision result = arbitrateLight(view, false, restore);
+  LightDecision result = arbitrateLight(view, restore);
   assert(result.owner == LightOwner::Monitor && result.status == MonitorLightStatus::Working);
   view.displayStatus = "waitingApproval";
-  result = arbitrateLight(view, false, restore);
+  result = arbitrateLight(view, restore);
   assert(result.owner == LightOwner::Monitor && result.status == MonitorLightStatus::WaitingApproval);
   view.displayStatus = "idle";
-  result = arbitrateLight(view, false, restore);
+  result = arbitrateLight(view, restore);
   assert(result.owner == LightOwner::Monitor && result.status == MonitorLightStatus::Idle);
   std::puts("PASS fresh_monitor_states");
 
@@ -42,40 +41,32 @@ int main() {
   std::puts("PASS confirmed_status_colors");
 
   view.displayStatus = "unknown";
-  assert(arbitrateLight(view, false, restore).owner == LightOwner::Local);
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Off);
+  assert(arbitrateLight(view, restore).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Off);
   view.displayStatus = "offline";
-  assert(arbitrateLight(view, false, restore).owner == LightOwner::Local);
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Off);
+  assert(arbitrateLight(view, restore).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Off);
   std::puts("PASS explicit_fallbacks");
 
   view.displayStatus = "working";
-  assert(arbitrateLight(view, true, dark).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark, OmiPetProtocol::MonitorOutput::Local).owner == LightOwner::Local);
   view.leaseActive = false;
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Local);
   view = {"local", "unknown", false, 2, 2};
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Local);
   std::puts("PASS local_override_and_expiry");
 
-  VoiceLightOverride voice;
   view = {"monitor", "working", true, 4, 4};
-  assert(!voice.observe(view));
-  voice.onVoiceInteraction();
-  assert(arbitrateLight(view, voice.observe(view), restore).owner == LightOwner::Local);
-  view.displayStatus = "waitingApproval";
-  assert(arbitrateLight(view, voice.observe(view), restore).owner == LightOwner::Local);
-  view = {"local", "unknown", false, 5, 5};
-  assert(!voice.observe(view));
-  view = {"monitor", "idle", true, 6, 6};
-  assert(arbitrateLight(view, voice.observe(view), restore).owner == LightOwner::Monitor);
-  std::puts("PASS voice_takeover_latches_until_release");
+  assert(arbitrateLight(view, restore, OmiPetProtocol::MonitorOutput::Disconnected).owner == LightOwner::Off);
+  assert(arbitrateLight(view, restore).owner == LightOwner::Monitor);
+  std::puts("PASS disconnect_preempts_active_view");
 
   view = {"monitor", "healthy", true, 3, 3};
-  result = arbitrateLight(view, false, dark);
+  result = arbitrateLight(view, dark);
   assert(result.owner == LightOwner::Off && result.status == MonitorLightStatus::Unknown);
   view.displayStatus = nullptr;
-  assert(arbitrateLight(view, false, restore).owner == LightOwner::Local);
+  assert(arbitrateLight(view, restore).owner == LightOwner::Local);
   view.mode = nullptr;
-  assert(arbitrateLight(view, false, dark).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark).owner == LightOwner::Local);
   std::puts("PASS malformed_state_fails_closed");
 }

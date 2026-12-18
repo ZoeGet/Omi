@@ -5,8 +5,8 @@
 
 namespace OmiPetProtocol {
 
-//  字节分帧结果，协议内容永远不作为调试字符重放 / Byte-framing outcomes; protocol content is never replayed as debug characters
-enum class FeedResult { None, DebugWake, FrameReady, PrefixMismatch, TooLong, InvalidByte };
+//  保持串口诊断中的分帧结果编号不变 / Preserve framing result codes in serial diagnostics
+enum class FeedResult { None, FrameReady = 2, PrefixMismatch, TooLong, InvalidByte };
 
 //  固定容量分帧器，无堆分配且每个字节只执行有限步骤 / Fixed-capacity framer without heap allocation and with bounded work per byte
 template <std::size_t MaxJsonBytes>
@@ -60,12 +60,12 @@ class SerialFramer {
       return FeedResult::None;
     }
     atLineStart_ = false;
-    return byte == 'w' ? FeedResult::DebugWake : FeedResult::None;
+    return FeedResult::None;
   }
 
   const char* frame() const { return buffer_; }
   std::size_t frameLength() const { return frameLength_; }
-  //  断连后丢弃残留半帧，下一换行恢复，避免旧正文变成调试输入 / Drop residual partial frames after disconnect until newline, preventing stale debug input
+  //  断连后丢弃残留半帧，下一换行恢复 / Drop residual partial frames after disconnect until newline
   void discardUntilNewline() { resetLine(); mode_ = Mode::Discard; }
 
  private:

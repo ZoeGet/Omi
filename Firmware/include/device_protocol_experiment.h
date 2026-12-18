@@ -8,8 +8,8 @@
 #if OMIPET_PROTOCOL_EXPERIMENT
 namespace OmiPetProtocol {
 
-//  有界处理完整串口协议帧，非协议输入交给调试回调 / Process complete serial protocol frames within a budget; route nonprotocol input to the debug callback
-void pollSerialExperiment(void (*debugWake)(), bool localLightAllowed = true, const char* reason = "voice-active");
+//  有界处理完整串口协议帧，忽略无关输入 / Process complete serial frames within a budget and ignore other input
+void pollSerialExperiment(bool localLightAllowed = true, const char* reason = "monitor-mode-active");
 
 #if OMIPET_PROTOCOL_USB
 //  串口 begin 前设置实验缓冲，启动后只读汇报运行状态 / Configure experimental buffers before serial begin and report runtime state afterward
@@ -21,7 +21,6 @@ SessionView usbExperimentView();
 const TaskScreen* usbTaskScreen();
 LocalLightCommand usbLocalLightCommand();
 MonitorOutput usbMonitorOutput();
-void yieldUsbMonitorToVoice();
 bool takeUsbLocalSelection();
 #endif
 

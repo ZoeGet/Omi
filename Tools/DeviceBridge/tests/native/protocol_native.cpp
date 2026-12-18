@@ -19,8 +19,6 @@ using OmiPetProtocol::SerialFramer;
 #define REQUIRE(value) do { if (!(value)) throw std::runtime_error(#value); } while (false)
 
 namespace {
-std::size_t gDebugWakes = 0;
-void wake() { ++gDebugWakes; }
 
 std::string envelope(const std::string& body = "{}", const std::string& type = "snapshot") {
   const std::string id(32, 'a');
@@ -36,7 +34,7 @@ EnvelopeResult inspect(const std::string& text, std::size_t depth = 8) {
 void drain() {
   while (Serial.available()) {
     const std::size_t before = Serial.reads;
-    OmiPetProtocol::pollSerialExperiment(wake);
+    OmiPetProtocol::pollSerialExperiment();
     REQUIRE(Serial.reads > before);
     REQUIRE(Serial.reads - before <= OMIPET_PROTOCOL_RX_BYTES_PER_LOOP);
   }
@@ -47,7 +45,6 @@ void completeFrame() {
   std::size_t ready = 0;
   for (unsigned char byte : std::string("@OMI {\"working\":true}\r\n")) {
     const FeedResult result = framer.feed(byte);
-    REQUIRE(result != FeedResult::DebugWake);
     if (result == FeedResult::FrameReady) ++ready;
   }
   REQUIRE(ready == 1);
@@ -73,25 +70,28 @@ void overflowAndRecovery() {
   std::size_t rejected = 0;
   for (unsigned char byte : std::string("@OMI ") + std::string(10000, 'w') + "\n@OMI {}\n") {
     const FeedResult result = framer.feed(byte);
-    REQUIRE(result != FeedResult::DebugWake);
     if (result == FeedResult::TooLong) ++rejected;
   }
   REQUIRE(rejected == 1);
   REQUIRE(std::string(framer.frame()) == "{}");
 }
 
-void badPrefixAndNulNeverReplayDebug() {
+void badPrefixAndNulAreRejected() {
   SerialFramer<64> framer;
   const std::string stream = std::string("@w working\n@OMI {\"w\":") + std::string(1, '\0') + "working}\nw";
-  std::size_t wakeCount = 0;
-  for (unsigned char byte : stream) if (framer.feed(byte) == FeedResult::DebugWake) ++wakeCount;
-  REQUIRE(wakeCount == 1);
+  unsigned rejected = 0;
+  for (unsigned char byte : stream) {
+    const auto result = framer.feed(byte);
+    REQUIRE(result != FeedResult::FrameReady);
+    if (result == FeedResult::PrefixMismatch || result == FeedResult::InvalidByte) ++rejected;
+  }
+  REQUIRE(rejected == 2);
 }
 
-void repeatedExternalDebug() {
+void unframedBytesIgnored() {
   SerialFramer<64> framer;
-  REQUIRE(framer.feed('w') == FeedResult::DebugWake);
-  REQUIRE(framer.feed('w') == FeedResult::DebugWake);
+  REQUIRE(framer.feed('w') == FeedResult::None);
+  REQUIRE(framer.feed('w') == FeedResult::None);
 }
 
 void envelopeTypesAndUint32() {
@@ -150,11 +150,9 @@ void depthBudgetAndQuotedBrackets() {
 }
 
 void adapterBudgetAndFrameIsolation() {
-  const std::size_t before = gDebugWakes;
   const std::string json = envelope("{\"text\":\"working waitingApproval\"}");
   Serial.append("\nww\n@OMI " + json + "\n@OMI " + std::string(5000, 'w') + "\nw\n");
   drain();
-  REQUIRE(gDebugWakes - before == 3);
   REQUIRE(Serial.output.find("envelope_valid") != std::string::npos);
   REQUIRE(Serial.output.find("frame_rejected") != std::string::npos);
   REQUIRE(Serial.output.find("execution=disabled") != std::string::npos);
@@ -165,7 +163,13 @@ void binaryFuzzFramesRemainIsolated() {
   for (unsigned value = 0; value < 256; ++value) {
     SerialFramer<8> framer;
     const std::string frame = "@OMI " + std::string(3, static_cast<char>(value));
-    for (unsigned char byte : frame) REQUIRE(framer.feed(byte) != FeedResult::DebugWake);
+    unsigned ready = 0;
+    for (unsigned char byte : frame) {
+      if (framer.feed(byte) == FeedResult::FrameReady) ++ready;
+    }
+    REQUIRE(ready == (value == '\n' ? 1U : 0U));
+    for (unsigned char byte : std::string("\n@OMI {}\n")) framer.feed(byte);
+    REQUIRE(std::string(framer.frame(), framer.frameLength()) == "{}");
   }
 }
 }  //  测试内部命名空间 / Internal test namespace
@@ -174,7 +178,7 @@ int main(int argc, char** argv) {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"complete_frame", completeFrame}, {"partial_frame", partialFrame},
       {"exact_limit_crlf", exactLimitAndCrlf}, {"overflow_recovery", overflowAndRecovery},
-      {"prefix_nul_isolation", badPrefixAndNulNeverReplayDebug}, {"external_debug", repeatedExternalDebug},
+      {"prefix_nul_isolation", badPrefixAndNulAreRejected}, {"unframed_bytes", unframedBytesIgnored},
       {"envelope_types_uint32", envelopeTypesAndUint32}, {"invalid_numbers", booleanVersionsAndBadSequences},
       {"strict_shape_trailing", strictShapeAndNoTrailingCommand}, {"duplicate_keys", duplicateKeysIncludingNestedObjects},
       {"utf8_nul", utf8AndEmbeddedNul}, {"depth_quoted_brackets", depthBudgetAndQuotedBrackets},
