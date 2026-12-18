@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "light_effect.h"
 #include "task_screen.h"
 
 struct cJSON;
@@ -28,7 +29,7 @@ struct SessionView {
   uint32_t lastRevision;
 };
 
-enum class LocalLightEffect : uint8_t { Solid, Rainbow, Breathe, Sweep, CenterExpand, Off };
+using LocalLightEffect = OmiPetLed::EffectMode;
 enum class MonitorOutput : uint8_t { Local, Connected, Disconnected };
 
 //  仅表示已接受的本地设置，修订号保证重试不重复启动动画 / Describe an accepted local setting; the revision prevents retries from restarting animation
@@ -38,7 +39,7 @@ struct LocalLightCommand {
   uint8_t red = 255;
   uint8_t green = 255;
   uint8_t blue = 255;
-  uint8_t brightness = 16;
+  uint8_t brightness = OmiPetLed::kBootBrightness;
 };
 
 //  只维护协议逻辑状态；不操作串口或灯带 / Maintain protocol state without operating serial or LEDs
@@ -108,6 +109,24 @@ class ProtocolSession {
   const char* localLightReason_ = "monitor-mode-active";
   bool localSelected_ = false;
   bool monitorSelected_ = false;
+};
+
+//  主循环每轮各取一次，任务指针只借用到下一次轮询 / Take once per link per loop. Task data is borrowed until the next poll.
+struct ControlInput {
+  SessionView view{"local", "unknown", false, 0, 0};
+  MonitorOutput output = MonitorOutput::Local;
+  const TaskScreen* tasks = nullptr;
+  LocalLightCommand command;
+  bool localSelected = false;
+
+  explicit ControlInput(ProtocolSession* source = nullptr) {
+    if (!source) return;
+    view = source->view();
+    output = source->monitorOutput();
+    tasks = source->taskScreen();
+    command = source->localLightCommand();
+    localSelected = source->takeLocalSelection();
+  }
 };
 
 }  //  协议命名空间 / Protocol namespace

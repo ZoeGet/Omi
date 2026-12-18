@@ -11,27 +11,23 @@
 #endif
 #endif
 
-//  实验入口默认关闭，不修改已验证的串口行为 / Keep the experiment disabled by default and preserve verified serial behavior
+//  两版固件由 platformio.ini 显式启用协议，离线测试按需组合功能 / Both firmware builds opt in via platformio.ini. Host tests select features independently.
 #ifndef OMIPET_PROTOCOL_EXPERIMENT
 #define OMIPET_PROTOCOL_EXPERIMENT 0
 #endif
 
-//  USB 执行入口独立于已验证的诊断入口，默认关闭 / Keep the USB execution path separate from verified diagnostics and disabled by default
 #ifndef OMIPET_PROTOCOL_USB
 #define OMIPET_PROTOCOL_USB 0
 #endif
-//  短连接信号过滤默认关闭，仅在隔离 USB 实验中显式选择。 / Short link-signal filtering stays off unless explicitly selected for an isolated USB experiment.
 #ifndef OMIPET_PROTOCOL_LINK_GRACE_MS
 #define OMIPET_PROTOCOL_LINK_GRACE_MS 0
 #endif
 #if OMIPET_PROTOCOL_LINK_GRACE_MS && !OMIPET_PROTOCOL_USB
 #error "Link grace requires USB protocol"
 #endif
-//  挑战校验仅在隔离实验构建中显式启用 / Enable freshness challenges explicitly in isolated experiment builds only
 #ifndef OMIPET_PROTOCOL_FRESHNESS_CHALLENGE
 #define OMIPET_PROTOCOL_FRESHNESS_CHALLENGE 0
 #endif
-//  实体灯带仲裁单独开启，稳定构建保持本地灯效 / Gate physical LED arbitration separately so stable builds keep local effects
 #ifndef OMIPET_MONITOR_LIGHTS
 #define OMIPET_MONITOR_LIGHTS 0
 #endif
@@ -45,7 +41,6 @@
 #if OMIPET_MONITOR_GREEN_OFF && !OMIPET_MONITOR_LIGHTS
 #error "Green/off monitor policy requires monitor lights"
 #endif
-//  上位机手动灯光命令单独隔离，默认关闭 / Isolate desktop manual-light commands and keep them disabled by default
 #ifndef OMIPET_DESKTOP_CONTROL
 #define OMIPET_DESKTOP_CONTROL 0
 #endif
@@ -90,7 +85,7 @@ static_assert(OMIPET_PROTOCOL_WRITE_WAIT_MS > 0, "HWCDC requires a positive writ
 #endif
 
 #if OMIPET_PROTOCOL_EXPERIMENT
-//  开启实验必须显式提供资源预算，不设置实机默认阈值 / Enabling requires explicit resource budgets without device defaults
+//  收发预算必须显式指定，避免缓冲区与协议上限不匹配 / Require explicit budgets so buffers match protocol limits
 #ifndef OMIPET_PROTOCOL_MAX_JSON_BYTES
 #error "Define OMIPET_PROTOCOL_MAX_JSON_BYTES for the experiment"
 #endif

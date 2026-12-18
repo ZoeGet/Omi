@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 #include "device_protocol_envelope.h"
-#include "device_protocol_experiment.h"
+#include "device_control.h"
 #include "device_protocol_framer.h"
 
 FakeSerial Serial;
@@ -34,7 +34,7 @@ EnvelopeResult inspect(const std::string& text, std::size_t depth = 8) {
 void drain() {
   while (Serial.available()) {
     const std::size_t before = Serial.reads;
-    OmiPetProtocol::pollSerialExperiment();
+    OmiPetProtocol::pollSerial();
     REQUIRE(Serial.reads > before);
     REQUIRE(Serial.reads - before <= OMIPET_PROTOCOL_RX_BYTES_PER_LOOP);
   }

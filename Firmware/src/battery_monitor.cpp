@@ -1,5 +1,6 @@
 #include "battery_monitor.h"
 
+#include <Arduino.h>
 #include <cmath>
 
 namespace OmiPetBattery {

@@ -101,6 +101,11 @@ void soloTitle() {
   }
 }
 
+//  全屏绘制和局部刷新共用行中心，防止任务补位后残留旧字 / Full and partial redraws share row centers when tasks move up
+int taskRowCenter(int row) {
+  return 33 + (2 * row + 1) * 51 / std::min(4, int(gTasks.active));
+}
+
 void tasks() {
   char label[32];
   std::snprintf(label, sizeof(label), "Codex %u活动", unsigned(gTasks.active));
@@ -134,7 +139,7 @@ void tasks() {
   int row = 0;
   for (const auto& card : gTasks.cards) {
     if (!card.used || row >= count) continue;
-    const int y = 33 + (2 * row + 1) * 51 / count;
+    const int y = taskRowCenter(row);
     if (row) rect(22, 33 + row * 102 / count, 261, 1, OmiPetDisplay::Display::color565(236, 214, 168));
     rect(20, y - 8, 17, 17, card.waiting ? kBackground : OmiPetDisplay::Display::color565(255, 220, 193), 8);
     statusIcon(28, y, card.waiting);

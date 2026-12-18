@@ -37,6 +37,9 @@ void exchange(ProtocolSession& session, unsigned sequence, const char* type,
 
 int main() {
   ProtocolSession session(boot, {4096, 16, 8, 5000});
+  const ControlInput missing;
+  require(!missing.view.leaseActive && !missing.localSelected && !missing.tasks &&
+          missing.command.revision == 0 && missing.output == MonitorOutput::Local, "absent link stays local");
   char output[4097];
   require(session.open(channel, 0, output, sizeof(output)) == SessionResult::Reply, "open");
   require(std::strstr(output, "\"light\"") != nullptr, "advertise real capability");
@@ -45,8 +48,9 @@ int main() {
   require(session.receive(first.data(), first.size(), 1, output, 2) == SessionResult::OutputTooSmall, "short reply");
   require(session.localLightCommand().revision == 0, "no partial apply");
   exchange(session, 2, "light", light, "ok");
-  const LocalLightCommand accepted = session.localLightCommand();
-  require(session.takeLocalSelection() && !session.takeLocalSelection(), "local intent consumed once");
+  const ControlInput input(&session);
+  const auto& accepted = input.command;
+  require(input.localSelected && !ControlInput(&session).localSelected, "local intent consumed once");
   require(accepted.revision == 1 && accepted.effect == LocalLightEffect::Sweep && accepted.blue == 255 && accepted.brightness == 16, "accepted setting");
   exchange(session, 2, "light", light, "ok");
   require(!session.takeLocalSelection(), "duplicate does not reclaim local ownership");

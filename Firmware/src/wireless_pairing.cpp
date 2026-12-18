@@ -1,5 +1,5 @@
 #include "wireless_pairing.h"
-#include "wireless_control.h"
+#include "device_control.h"
 #if OMIPET_WIFI_PAIRING
 #include <Arduino.h>
 #include <PairingCrypto.h>

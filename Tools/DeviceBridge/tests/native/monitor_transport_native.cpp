@@ -51,4 +51,13 @@ int main() {
   selection.local(MonitorTransport::Usb);
   assert(selection.select(usb, wifi, false) == MonitorTransport::Usb);
   std::puts("PASS disconnect_preserves_last_output_until_explicit_local_choice");
+
+  assert(selection.takeCommand(0, 0) == MonitorTransport::None);
+  assert(selection.takeCommand(1, 1) == MonitorTransport::Usb);
+  assert(selection.takeCommand(1, 1) == MonitorTransport::None);
+  assert(selection.takeCommand(1, 2) == MonitorTransport::Wifi);
+  assert(selection.takeCommand(2, 2) == MonitorTransport::Usb);
+  assert(selection.takeCommand(0, 0) == MonitorTransport::None);
+  assert(selection.takeCommand(1, 0) == MonitorTransport::Usb);
+  std::puts("PASS local_commands_consume_both_revisions_and_reset_on_reconnect");
 }

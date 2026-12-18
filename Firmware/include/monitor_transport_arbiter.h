@@ -35,7 +35,18 @@ class MonitorTransportSelection {
     if (active != MonitorTransport::None) selected_ = active;
     return selected_;
   }
+  //  同轮命令都记为已读，只应用 USB，避免下一轮重放无线命令 / Consume both revisions on a tie so Wi-Fi cannot replay after USB wins
+  MonitorTransport takeCommand(uint32_t usb, uint32_t wifi) {
+    const bool usbChanged = usb && usb != usbRevision_;
+    const bool wifiChanged = wifi && wifi != wifiRevision_;
+    usbRevision_ = usb;
+    wifiRevision_ = wifi;
+    if (usbChanged) return MonitorTransport::Usb;
+    return wifiChanged ? MonitorTransport::Wifi : MonitorTransport::None;
+  }
+
  private:
+  uint32_t usbRevision_ = 0, wifiRevision_ = 0;
   MonitorTransport selected_ = MonitorTransport::Usb;
 };
 

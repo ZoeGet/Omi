@@ -1,6 +1,6 @@
-#include "wireless_control.h"
+#include "device_control.h"
 #if OMIPET_WIFI_CONTROL
-#include "protocol_experiment_config.h"
+#include "monitor_transport_arbiter.h"
 #include "monitor_light_profiles.h"
 #include <Arduino.h>
 #include <esp_system.h>
@@ -97,10 +97,10 @@ void pollWirelessControl(bool networkConnected, bool localAllowed, const char* r
   xSemaphoreGive(mutex);
 }
 
-SessionView wirelessControlView() { return session ? session->view() : SessionView{"local", "unknown", false, 0, 0}; }
-const TaskScreen* wirelessTaskScreen() { return session ? session->taskScreen() : nullptr; }
-MonitorOutput wirelessMonitorOutput() { return session ? session->monitorOutput() : MonitorOutput::Local; }
-LocalLightCommand wirelessLocalLightCommand() { return session ? session->localLightCommand() : LocalLightCommand{}; }
-bool takeWirelessLocalSelection() { return session && session->takeLocalSelection(); }
+bool wirelessMonitorActive() {
+  return session && monitorSessionActive(session->view()) && session->monitorOutput() == MonitorOutput::Connected;
+}
+
+ControlInput takeWirelessInput() { return ControlInput(session.get()); }
 }
 #endif

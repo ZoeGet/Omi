@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+#if OMIPET_PCB1
 #include <driver/rmt.h>
 #if OMIPET_LED_TEST_TIMER
 #include <freertos/semphr.h>
@@ -12,7 +12,7 @@
 namespace OmiPetLed {
 namespace {
 
-#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+#if OMIPET_PCB1
 constexpr rmt_channel_t kLedRmtChannel = RMT_CHANNEL_0;
 constexpr uint32_t kLedRmtClockHz = 40000000;
 constexpr uint16_t kLedResetUs = 320;
@@ -76,11 +76,7 @@ void sendLedRmt(const uint8_t* grb) {
 
 #if OMIPET_LED_TEST_TIMER
 //  独立任务与主循环串行使用 RMT，主循环卡顿时仍可发送黑帧 / Serialize RMT access so a separate task can blank LEDs during a loop stall
-#if OMIPET_PCB1_DAILY || OMIPET_BOOT_RAINBOW_10MIN
 constexpr uint32_t kTestDurationMs = 600000;
-#else
-constexpr uint32_t kTestDurationMs = 300000;
-#endif
 SemaphoreHandle_t gTestMutex = nullptr;
 bool gTestActive = false;
 bool gTestExpired = false;
@@ -160,18 +156,15 @@ constexpr float kSweepGradientRadius = 7.2F;
 //  亮度计算的最低保底值，避免数值取整后完全熄灭 / Minimum level used to prevent rounding from turning a pixel completely off
 constexpr uint8_t kAmbientLevel = 7;
 
-//  呼吸灯默认使用纯蓝色；动画只改变亮度，不混入其他颜色 / Use pure blue for breathing by default; animation changes brightness only
-constexpr uint8_t kBreatheRed = 0;
-constexpr uint8_t kBreatheGreen = 0;
-constexpr uint8_t kBreatheBlue = 255;
-//  跑马灯默认使用纯绿色；动画只改变亮度，不混入其他颜色 / Use pure green for sweep by default; animation changes brightness only
-constexpr uint8_t kSweepRed = 0;
-constexpr uint8_t kSweepGreen = 255;
-constexpr uint8_t kSweepBlue = 0;
-//  扩散灯默认使用纯红色；动画只改变亮度，不混入其他颜色 / Use pure red for center expansion by default; animation changes brightness only
-constexpr uint8_t kCenterExpandRed = 255;
-constexpr uint8_t kCenterExpandGreen = 0;
-constexpr uint8_t kCenterExpandBlue = 0;
+//  先用整数毫秒取余，长时间运行时仍保持相位精度 / Reduce milliseconds before converting to float to preserve phase precision
+float cyclePhase(uint32_t elapsedMs, uint32_t cycleMs) {
+  return static_cast<float>(elapsedMs % cycleMs) / static_cast<float>(cycleMs);
+}
+
+float pingPongPhase(uint32_t elapsedMs, uint32_t cycleMs) {
+  const float phase = cyclePhase(elapsedMs, cycleMs);
+  return phase < 0.5F ? phase * 2.0F : (1.0F - phase) * 2.0F;
+}
 
 //  将数值限制到 0.0 到 1.0，避免浮点误差导致亮度越界 / Clamp a value to 0.0 through 1.0 to prevent brightness overflow
 float clampUnit(float value) {
@@ -196,37 +189,22 @@ uint8_t levelFromGlow(float glow) {
   return static_cast<uint8_t>(std::lround(level));
 }
 
-//  在固定底光上叠加高光；高光消失时仍返回基础亮度 / Add a highlight over fixed base light; return the base level even when the highlight fades
-uint8_t levelFromHighlight(float highlight) {
-  const float base = clampUnit(kAnimatedBaseGlow);
-  const float combinedGlow = base + (1.0F - base) * clampUnit(highlight);
-  return levelFromGlow(combinedGlow);
+//  在固定底光上叠加移动高光 / Blend a moving highlight over a steady glow
+uint8_t highlightLevel(float base, float highlight) {
+  return levelFromGlow(base + (1.0F - base) * clampUnit(highlight));
 }
 
-//  按亮度比例缩放一个 RGB 分量，并保留非零颜色分量避免暗部偏色 / Scale one RGB component while preserving nonzero channels to reduce dark-color shifts
+//  最终限亮允许舍入到零。动画内部先保留非零分量，避免暗部偏色 / Final scaling may round to zero. Keep nonzero channels during animation to preserve hue.
+uint8_t applyBrightness(uint8_t component, uint8_t brightness) {
+  return (static_cast<uint16_t>(component) * brightness + 127U) / 255U;
+}
+
 uint8_t scaleComponent(uint8_t component, uint8_t level) {
-  if (component == 0U || level == 0U) {
-    return 0;
-  }
-  const uint16_t scaled =
-      (static_cast<uint16_t>(component) * level + 127U) / 255U;
-  return static_cast<uint8_t>(std::max<uint16_t>(1U, scaled));
-}
-
-//  把移动高光转换为跑马灯的连续渐亮渐暗亮度 / Convert the moving highlight into a continuous sweep brightness
-uint8_t levelFromSweepGradient(float gradient) {
-  const float glow = kSweepMinimumGlow +
-                     (1.0F - kSweepMinimumGlow) * clampUnit(gradient);
-  return levelFromGlow(glow);
+  if (!component || !level) return 0;
+  return std::max<uint8_t>(1, applyBrightness(component, level));
 }
 
 }  //  匿名命名空间 / Anonymous namespace
-
-//  按应用层亮度缩放颜色，避免调用 NeoPixel 的有损 setBrightness() / Scale colors at the application layer to avoid NeoPixel's lossy setBrightness()
-static uint8_t applyBrightness(uint8_t component, uint8_t brightness) {
-  return static_cast<uint8_t>(
-      (static_cast<uint16_t>(component) * brightness + 127U) / 255U);
-}
 
 //  创建底层 NeoPixel 对象：15 颗灯、GPIO47、GRB 顺序、800 kHz 协议 / Create the NeoPixel object: 15 LEDs, GPIO47, GRB order, and 800 kHz protocol
 Strip::Strip() : pixels_(kLedCount, kDataPin, NEO_GRB + NEO_KHZ800) {}
@@ -235,7 +213,7 @@ Strip::Strip() : pixels_(kLedCount, kDataPin, NEO_GRB + NEO_KHZ800) {}
 void Strip::begin(uint8_t brightness) {
   //  禁用 NeoPixel 内部缩放，所有颜色都由本类完整写入后再发送 / Disable NeoPixel's internal scaling; this class writes every complete frame before transmission
   pixels_.begin();
-#if OMIPET_PCB1 && !OMIPET_RMT_BLACK
+#if OMIPET_PCB1
   beginLedRmt();
 #if OMIPET_LED_TEST_TIMER
   beginTimedTest();
@@ -268,9 +246,9 @@ void Strip::show() {
   //  将当前缓存一次性发送给 WS2812B；动画每帧只在这里真正更新硬件 / Transmit the complete buffer to WS2812B; this is the only hardware update per animation frame
 #if OMIPET_LED_TEST_TIMER
   sendTimedFrame(pixels_.getPixels());
-#elif OMIPET_PCB1 && !OMIPET_RMT_BLACK
+#elif OMIPET_PCB1
   sendLedRmt(pixels_.getPixels());
-#elif !OMIPET_RMT_BLACK
+#else
   pixels_.show();
 #endif
 }
@@ -278,10 +256,7 @@ void Strip::show() {
 //  更新应用层保存的全局亮度 / Update the application-level global brightness
 void Strip::setBrightness(uint8_t brightness) {
   //  只保存亮度，不改写 NeoPixel 内部缓存，避免反复缩放造成颜色失真 / Store brightness without rewriting NeoPixel RAM, preventing repeated scaling from distorting colors
-#if OMIPET_RMT_BLACK
-  (void)brightness;
-  brightness_ = 0;
-#elif OMIPET_PCB1
+#if OMIPET_PCB1
   brightness_ = std::min(brightness, kPcb1BrightnessLimit);
 #else
   brightness_ = brightness;
@@ -294,7 +269,6 @@ uint8_t Strip::brightness() const { return brightness_; }
 //  按 RGB 分量写入一个灯珠缓存 / Write one pixel's RGB components to the buffer
 void Strip::setPixel(uint16_t index, uint8_t red, uint8_t green,
                      uint8_t blue) {
-  //  先写入缓存，不在单颗灯珠更新时发送；调用方完成整帧后再 show() / Write the buffer without transmitting; the caller calls show() after building the whole frame
   if (index < kLedCount) {
     pixels_.setPixelColor(index, pixels_.Color(
         applyBrightness(red, brightness_), applyBrightness(green, brightness_),
@@ -304,17 +278,11 @@ void Strip::setPixel(uint16_t index, uint8_t red, uint8_t green,
 
 //  按打包颜色值写入一个灯珠 / Write one pixel using a packed color value
 void Strip::setPixel(uint16_t index, uint32_t colorValue) {
-  //  允许动画直接写入 NeoPixel 打包颜色 / Allow effects to write a packed NeoPixel color directly
-  if (index < kLedCount) {
-    setPixel(index, static_cast<uint8_t>(colorValue >> 16),
-             static_cast<uint8_t>(colorValue >> 8),
-             static_cast<uint8_t>(colorValue));
-  }
+  setPixel(index, uint8_t(colorValue >> 16), uint8_t(colorValue >> 8), uint8_t(colorValue));
 }
 
 //  用 RGB 分量填充整条灯带 / Fill the entire strip with RGB components
 void Strip::fill(uint8_t red, uint8_t green, uint8_t blue, bool update) {
-  //  RGB 版本先转换为库使用的打包颜色，再复用统一的填充实现 / Convert RGB to the library's packed color and reuse the common fill implementation
   fill(color(red, green, blue), update);
 }
 
@@ -341,37 +309,24 @@ void Strip::setPixelHSV(uint16_t index, uint8_t hue, uint8_t saturation,
 
 //  把 RGB 分量转换成 NeoPixel 使用的打包颜色值 / Pack RGB components into a NeoPixel color value
 uint32_t Strip::color(uint8_t red, uint8_t green, uint8_t blue) const {
-  //  使用 Adafruit_NeoPixel 的颜色打包方式，避免手动处理 GRB 顺序 / Use Adafruit_NeoPixel packing to avoid manually handling GRB byte order
   return pixels_.Color(red, green, blue);
 }
 
 //  动画控制器只保存状态，并通过引用操作 Strip，不直接拥有硬件对象 / The effect controller stores state and operates on Strip by reference without owning hardware
 EffectController::EffectController(Strip& strip) : strip_(strip) {}
 
-//  初始化动效控制器并立即显示当前模式 / Initialize the effect controller and render the current mode
 void EffectController::begin() {
-  //  记录初始化时间；之后每个模式都用相对时间计算位置和亮度 / Record initialization time; each mode uses relative time for position and brightness
   initialized_ = true;
-  modeStartedAtMs_ = millis();
-  lastFrameAtMs_ = 0;
+  selectMode(mode_);
 }
 
-//  根据时间推进动画，并限制灯带刷新帧率 / Advance the animation by time and limit strip refresh rate
+//  静态画面只在切换或显式刷新时发送 / Send static frames only on selection or explicit refresh
 void EffectController::update() {
-  //  常亮和关闭没有时间变化，不需要每次 loop() 重复发送 / Solid and off modes do not change over time and need no repeated loop transmission
-  if (!initialized_ || mode_ == EffectMode::Solid || mode_ == EffectMode::Off) {
-    return;
-  }
-  //  主循环只负责调用 update()；具体帧率和渲染由 render() 控制 / The main loop only calls update(); render() controls frame timing and drawing
-  render(millis(), false);
+  if (initialized_ && mode_ != EffectMode::Solid && mode_ != EffectMode::Off) render(millis(), false);
 }
 
-//  立即重绘当前模式，用于亮度变化后从未缩放的颜色状态重新输出 / Immediately redraw the current mode after brightness changes from the complete color state
 void EffectController::refresh() {
-  if (!initialized_) {
-    return;
-  }
-  render(millis(), true);
+  if (initialized_) render(millis(), true);
 }
 
 //  原子更新动效配置，保留现有动画实现和时序 / Update effect configuration together while preserving existing renderers and timing
@@ -394,12 +349,15 @@ void EffectController::setSolid(uint8_t red, uint8_t green, uint8_t blue) {
   setSolid();
 }
 
-//  使用最近一次保存的常亮颜色 / Use the most recently saved solid color
-void EffectController::setSolid() {
-  //  切换模式后立即绘制一帧，无需等待下一轮 / Render immediately after a mode change
-  selectMode(EffectMode::Solid);
+//  显式切换立即从头播放，单独调亮度走 setConfiguration / Explicit switches restart playback. Brightness-only changes use setConfiguration.
+void EffectController::restart(EffectMode mode) {
+  selectMode(mode);
   render(millis(), true);
 }
+
+void EffectController::setSolid() { restart(EffectMode::Solid); }
+void EffectController::setRainbow() { restart(EffectMode::Rainbow); }
+void EffectController::setOff() { restart(EffectMode::Off); }
 
 //  修改当前颜色但不改变正在运行的动效；彩虹和关灯状态保持原样 / Change the current color without changing the active effect; rainbow and off stay unchanged
 void EffectController::setColor(uint8_t red, uint8_t green, uint8_t blue) {
@@ -412,46 +370,16 @@ void EffectController::setColor(uint8_t red, uint8_t green, uint8_t blue) {
   render(millis(), true);
 }
 
-//  切换到连续循环的彩虹动效 / Switch to the continuously cycling rainbow effect
-void EffectController::setRainbow() {
-  //  彩虹模式沿用当前亮度，但每颗灯使用不同的色相偏移 / Rainbow mode uses current brightness with a hue offset for each LED
-  selectMode(EffectMode::Rainbow);
-  render(millis(), true);
-}
-
-//  切换到纯蓝色呼吸动效 / Switch to the pure-blue breathing effect
 void EffectController::setBreathe() {
-  //  进入呼吸灯时使用纯蓝色；之后的颜色命令仍可保留呼吸动效并切换颜色 / Start breathing in pure blue; later color commands keep the effect and change its color
-  setConfiguration(EffectMode::Breathe, kBreatheRed, kBreatheGreen, kBreatheBlue);
+  setConfiguration(EffectMode::Breathe, 0, 0, 255);
 }
 
-//  切换到带固定底光的纯绿色左右追逐动效 / Switch to the pure-green left-right sweep with fixed base light
-void EffectController::setSweep() {
-  //  进入跑马灯时使用纯绿色；之后的颜色命令仍可保留跑马灯并切换颜色 / Start sweep in pure green; later color commands keep the effect and change its color
-  setSweep(kSweepRed, kSweepGreen, kSweepBlue);
-}
-
-//  以指定颜色立即开始左右往返跑马灯 / Start the left-right sweep immediately in the requested color
 void EffectController::setSweep(uint8_t red, uint8_t green, uint8_t blue) {
   setConfiguration(EffectMode::Sweep, red, green, blue);
 }
 
-//  切换到带固定底光的纯红色中心向外扩散动效 / Switch to the pure-red center-out expansion with fixed base light
-void EffectController::setCenterExpand() {
-  //  进入扩散灯时使用纯红色；之后的颜色命令仍可保留扩散动效并切换颜色 / Start expansion in pure red; later color commands keep the effect and change its color
-  setCenterExpand(kCenterExpandRed, kCenterExpandGreen, kCenterExpandBlue);
-}
-
-//  以指定颜色立即开始中心扩散 / Start center expansion immediately with the requested color
 void EffectController::setCenterExpand(uint8_t red, uint8_t green, uint8_t blue) {
   setConfiguration(EffectMode::CenterExpand, red, green, blue);
-}
-
-//  切换到关灯模式并立即发送黑帧 / Switch to off mode and send a black frame immediately
-void EffectController::setOff() {
-  //  关闭模式会清空缓存并发送黑帧 / Off mode clears the buffer and sends a black frame
-  selectMode(EffectMode::Off);
-  render(millis(), true);
 }
 
 //  返回当前动效模式 / Return the current effect mode
@@ -504,12 +432,6 @@ void EffectController::readEffect(LightOutput& output) const {
 //  保存新模式并重置动画起始时间 / Store the new mode and reset its animation start time
 void EffectController::selectMode(EffectMode mode) {
   //  每次切换模式都从 0 ms 重新开始，避免新动画接着旧动画的半途位置运行 / Restart each timeline at 0 ms so a new effect does not inherit the old effect's midpoint
-#if OMIPET_PCB1 && !OMIPET_RAINBOW_TEST
-  if (mode == EffectMode::Rainbow) {
-    mode = EffectMode::Off;
-    Serial.println("[LED] rainbow=held-for-validation");
-  }
-#endif
   mode_ = mode;
   modeStartedAtMs_ = millis();
   lastFrameAtMs_ = 0;
@@ -525,40 +447,20 @@ void EffectController::render(uint32_t nowMs, bool force) {
   //  使用无符号时间差，millis() 溢出时仍能正确工作 / Use unsigned elapsed time so the logic remains valid across millis() rollover
   const uint32_t elapsedMs = nowMs - modeStartedAtMs_;
 
-  //  统一分派到当前模式的渲染函数，保持硬件层和动画层分离 / Dispatch to the active renderer while keeping hardware and animation layers separate
   switch (mode_) {
-    case EffectMode::Solid:
-      renderSolid();
-      break;
-    case EffectMode::Rainbow:
-      renderRainbow(elapsedMs);
-      break;
-    case EffectMode::Breathe:
-      renderBreathe(elapsedMs);
-      break;
-    case EffectMode::Sweep:
-      renderSweep(elapsedMs);
-      break;
-    case EffectMode::CenterExpand:
-      renderCenterExpand(elapsedMs);
-      break;
-    case EffectMode::Off:
-      renderOff();
-      break;
+    case EffectMode::Solid:        strip_.fill(red_, green_, blue_); break;
+    case EffectMode::Rainbow:      renderRainbow(elapsedMs); break;
+    case EffectMode::Breathe:      renderBreathe(elapsedMs); break;
+    case EffectMode::Sweep:        renderSweep(elapsedMs); break;
+    case EffectMode::CenterExpand: renderCenterExpand(elapsedMs); break;
+    case EffectMode::Off:          strip_.clear(); break;
   }
-}
-
-//  渲染所有灯珠保持同一颜色的常亮画面 / Render a frame with one solid color on every pixel
-void EffectController::renderSolid() {
-  //  常亮模式把当前 RGB 写入整条缓存并发送 / Fill the complete buffer with the current RGB and transmit it
-  strip_.fill(red_, green_, blue_);
 }
 
 //  根据经过时间计算每颗灯珠的彩虹色并发送 / Compute time-based rainbow colors for all pixels and send the frame
 void EffectController::renderRainbow(uint32_t elapsedMs) {
   //  将经过时间折算为 0.0 到 1.0 的循环相位 / Convert elapsed time into a looping phase from 0.0 through 1.0
-  const float phase = static_cast<float>(elapsedMs % kRainbowCycleMs) /
-                      static_cast<float>(kRainbowCycleMs);
+  const float phase = cyclePhase(elapsedMs, kRainbowCycleMs);
   //  基础色相随时间移动；每颗灯再叠加空间偏移，形成流动彩虹 / Move the base hue over time and add a spatial offset to create a flowing rainbow
   const uint8_t baseHue = static_cast<uint8_t>(phase * 256.0F);
   for (uint16_t index = 0; index < kLedCount; ++index) {
@@ -570,11 +472,10 @@ void EffectController::renderRainbow(uint32_t elapsedMs) {
   strip_.show();
 }
 
-//  用平滑曲线改变蓝紫色亮度，形成完整呼吸周期 / Modulate blue-purple brightness with a smooth full breathing cycle
+//  呼吸时只改变亮度，保留当前颜色 / Modulate brightness while preserving the selected hue
 void EffectController::renderBreathe(uint32_t elapsedMs) {
   //  相位从 0 到 1 循环；余弦波让亮度在最高点和最低点都平滑停留 / Loop phase from 0 to 1; cosine keeps brightness smooth at both extremes
-  const float phase = static_cast<float>(elapsedMs % kBreatheCycleMs) /
-                      static_cast<float>(kBreatheCycleMs);
+  const float phase = cyclePhase(elapsedMs, kBreatheCycleMs);
   //  计算整体亮度波形，并保留少量基础亮度 / Calculate overall brightness and retain a small ambient level
   const float wave = 0.5F - 0.5F * std::cos(kTwoPi * phase);
   const uint8_t level = levelFromGlow(0.04F + wave * 0.96F);
@@ -585,16 +486,12 @@ void EffectController::renderBreathe(uint32_t elapsedMs) {
 
 //  让柔和高光从左向右再返回，同时保留整条底光 / Move a soft highlight left and right while keeping the strip base-lit
 void EffectController::renderSweep(uint32_t elapsedMs) {
-  //  把时间转换为线性往返相位，端点立即反向，避免到边缘停顿 / Convert time to a linear ping-pong phase so endpoints reverse without pausing
-  const float phase = static_cast<float>(elapsedMs % kSweepCycleMs) /
-                      static_cast<float>(kSweepCycleMs);
-  const float pingPong = phase < 0.5F ? phase * 2.0F : (1.0F - phase) * 2.0F;
+  const float pingPong = pingPongPhase(elapsedMs, kSweepCycleMs);
   const float position = static_cast<float>(kLedCount - 1U) * pingPong;
   for (uint16_t index = 0; index < kLedCount; ++index) {
     //  距离越近越亮，距离越远越暗，但整条灯带保留连续的最低亮度 / LEDs get brighter near the point and dimmer farther away while keeping a continuous minimum
     const float distance = std::fabs(static_cast<float>(index) - position);
-    const uint8_t level = levelFromSweepGradient(
-        cosineFalloff(distance, kSweepGradientRadius));
+    const uint8_t level = highlightLevel(kSweepMinimumGlow, cosineFalloff(distance, kSweepGradientRadius));
     //  跑马灯使用当前颜色，颜色命令不会把动效改成常亮 / Sweep uses the current color; color commands do not switch it to solid mode
     strip_.setPixel(index, scaleComponent(red_, level),
                     scaleComponent(green_, level), scaleComponent(blue_, level));
@@ -602,17 +499,11 @@ void EffectController::renderSweep(uint32_t elapsedMs) {
   strip_.show();
 }
 
-//  让纯红色光环从中心扩散到边缘再返回，并保留固定底光 / Expand a pure-red ring from center to edge and back with base light
+//  光环从中心扩散至边缘再返回 / Expand the ring from center to edge and back
 void EffectController::renderCenterExpand(uint32_t elapsedMs) {
   //  计算中心对称的动画相位，中心和最外侧分别对应半径 0 和最大半径 / Calculate a center-symmetric phase where radius 0 is center and maximum radius is the edge
-  const float phase = static_cast<float>(elapsedMs % kCenterExpandCycleMs) /
-                      static_cast<float>(kCenterExpandCycleMs);
-  //  根据灯珠数量计算几何中心和最大半径 / Derive the geometric center and maximum radius from the LED count
-  const float maximumRadius = static_cast<float>(kLedCount - 1U) * 0.5F;
-  //  线性半径从中心走到边缘再立即反向，避免中心和边缘停顿 / Linear radius travels center-to-edge and reverses immediately to avoid pauses
-  const float pingPong = phase < 0.5F ? phase * 2.0F : (1.0F - phase) * 2.0F;
-  const float radius = maximumRadius * pingPong;
-  const float center = maximumRadius;
+  const float center = static_cast<float>(kLedCount - 1U) * 0.5F;
+  const float radius = center * pingPongPhase(elapsedMs, kCenterExpandCycleMs);
   for (uint16_t index = 0; index < kLedCount; ++index) {
     //  用灯珠距中心的距离与当前光环半径比较，得到光环厚度方向的距离 / Compare each LED's center distance with the ring radius to get distance from the ring
     const float distanceFromCenter =
@@ -621,7 +512,7 @@ void EffectController::renderCenterExpand(uint32_t elapsedMs) {
     //  同时叠加核心光环和外围光晕，且始终保留固定底光 / Combine a bright ring with a wider halo while always retaining fixed base light
     const float core = cosineFalloff(ringDistance, 1.25F);
     const float halo = cosineFalloff(ringDistance, 3.8F) * 0.34F;
-    const uint8_t level = levelFromHighlight(std::max(core, halo));
+    const uint8_t level = highlightLevel(kAnimatedBaseGlow, std::max(core, halo));
     //  中心扩散使用当前颜色，中心和边缘都不会因动画位置变化而熄灭 / Center expansion uses the current color; center and edge never turn off as the ring moves
     strip_.setPixel(index, scaleComponent(red_, level),
                     scaleComponent(green_, level), scaleComponent(blue_, level));
@@ -629,20 +520,11 @@ void EffectController::renderCenterExpand(uint32_t elapsedMs) {
   strip_.show();
 }
 
-//  清空缓存并发送黑帧，确保灯带真正熄灭 / Clear the buffer and transmit black so the strip is actually off
-void EffectController::renderOff() {
-  //  先清理缓存，再发送黑帧，确保灯珠实际熄灭 / Clear the buffer first, then transmit a black frame so the LEDs actually turn off
-  strip_.clear();
-}
-
 //  全局硬件对象和动画控制器；控制器引用 strip，不复制或重新拥有硬件缓存 / Global hardware object and effect controller; the controller references strip without copying or owning its buffer
 Strip strip;
 EffectController effects(strip);
 
-//  暴露底层对象给需要读取 NeoPixel 状态的调试代码 / Expose the underlying object to diagnostic code that needs NeoPixel state
-//  返回可修改的底层 NeoPixel 对象 / Return the mutable underlying NeoPixel object
 Adafruit_NeoPixel& Strip::pixels() { return pixels_; }
-//  返回只读的底层 NeoPixel 对象 / Return the read-only underlying NeoPixel object
 const Adafruit_NeoPixel& Strip::pixels() const { return pixels_; }
 
 }  //  OmiPetLed 命名空间 / OmiPetLed namespace

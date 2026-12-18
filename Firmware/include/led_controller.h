@@ -2,16 +2,12 @@
 
 #include <Arduino.h>
 #include <Adafruit_NeoPixel.h>
+#include "light_effect.h"
 
 namespace OmiPetLed {
 
 //  WS2812B 硬件映射常量 / WS2812B hardware mapping constants
 constexpr uint8_t kDataPin = 47;  //  WS2812B 数据引脚 / WS2812B data pin
-#if OMIPET_RAINBOW_TEST
-constexpr uint8_t kPcb1BrightnessLimit = 32;  //  正式版与诊断版共用上限 / Shared ceiling for production and diagnostics
-#else
-constexpr uint8_t kPcb1BrightnessLimit = 8;  //  新板低亮验收上限 / Brightness ceiling during PCB_1 low-output validation
-#endif
 constexpr uint16_t kLedCount = 15;  //  当前原理图中的 LED1 至 LED15 / LED1 through LED15 in the current schematic
 
 //  只负责 NeoPixel 缓存、亮度和总线发送 / Own only the NeoPixel buffer, brightness, and bus output
@@ -54,16 +50,6 @@ class Strip {
 
 extern Strip strip;
 
-//  动效模式枚举 / LED effect mode enumeration
-enum class EffectMode : uint8_t {
-  Solid,
-  Rainbow,
-  Breathe,
-  Sweep,
-  CenterExpand,
-  Off,
-};
-
 #if OMIPET_LIGHT_READBACK
 //  主循环仲裁和可选关灯计时的快照 / Snapshot of loop arbitration and the optional cutoff
 struct LightOutput {
@@ -102,14 +88,9 @@ class EffectController {
   void setRainbow();
   //  设置全灯带呼吸动效 / Set whole-strip breathing effect
   void setBreathe();
-  //  设置左右往返渐变扫描 / Set left-to-right ping-pong sweep
-  void setSweep();
-  //  以指定颜色开始跑马灯，避免先显示默认绿色帧 / Start the sweep in the requested color without a transient default-green frame
-  void setSweep(uint8_t red, uint8_t green, uint8_t blue);
-  //  设置中心向外扩散再收回 / Set center-outward expansion and return
-  void setCenterExpand();
-  //  以指定颜色开始中心扩散，避免先显示默认红色帧 / Start center expansion in the requested color without a transient default-red frame
-  void setCenterExpand(uint8_t red, uint8_t green, uint8_t blue);
+  //  省略颜色时跑马灯为绿，扩散灯为红 / Sweep defaults to green and expansion to red
+  void setSweep(uint8_t red = 0, uint8_t green = 255, uint8_t blue = 0);
+  void setCenterExpand(uint8_t red = 255, uint8_t green = 0, uint8_t blue = 0);
   //  关闭灯带输出 / Turn off strip output
   void setOff();
   //  获取当前动画模式 / Get current animation mode
@@ -121,10 +102,9 @@ class EffectController {
  private:
   //  根据模式选择对应的渲染函数 / Select the renderer for the current mode
   void selectMode(EffectMode mode);
+  void restart(EffectMode mode);
   //  判断是否需要刷新，并按模式绘制当前时间点的画面 / Decide whether to refresh and render the current time point
   void render(uint32_t nowMs, bool force);
-  //  绘制常亮颜色 / Render the solid color frame
-  void renderSolid();
   //  绘制彩虹循环帧 / Render one rainbow frame
   void renderRainbow(uint32_t elapsedMs);
   //  绘制呼吸亮度帧 / Render one breathing-brightness frame
@@ -133,8 +113,6 @@ class EffectController {
   void renderSweep(uint32_t elapsedMs);
   //  绘制中心向外扩散帧 / Render one center-expansion frame
   void renderCenterExpand(uint32_t elapsedMs);
-  //  绘制全黑帧 / Render one fully-off frame
-  void renderOff();
 
   Strip& strip_;  //  动画写入的硬件缓存 / Hardware buffer written by animation
   EffectMode mode_ = EffectMode::Solid;

@@ -33,13 +33,14 @@ class Pcb1ConfigurationTests(unittest.TestCase):
         self.assertIn("-DOMIPET_MONITOR_GREEN_OFF=1", production["build_flags"].split())
         args = production["build_flags"].split()
         for flag in ("PCB1", "PCB1_DAILY", "BATTERY_FILTER",
-                     "RAINBOW_TEST", "NETWORK_TASK_TEST", "POWER_PROBE", "POWER_UI",
+                     "POWER_UI",
                      "BATTERY_MANAGEMENT", "PCB1_WIRELESS", "WIFI_PAIRING", "WIFI_CONTROL",
                      "LIGHT_READBACK", "WEEKLY_QUOTA", "AHT20_ENCLOSURE"):
             self.assertIn(f"-DOMIPET_{flag}=1", args)
         for primitive in ("ECJPAKE", "HKDF"):
             self.assertIn(f"-DCONFIG_MBEDTLS_{primitive}_C=1", args)
-        for flag in ("BOOT_RAINBOW_10MIN", "RMT_BLACK", "OFFLINE_LED_TEST", "AHT20_NO_OFFSETS"):
+        for flag in ("RAINBOW_TEST", "NETWORK_TASK_TEST", "POWER_PROBE",
+                     "BOOT_RAINBOW_10MIN", "RMT_BLACK", "OFFLINE_LED_TEST", "AHT20_NO_OFFSETS"):
             self.assertNotIn(f"-DOMIPET_{flag}=1", args)
 
 class SofFixTests(unittest.TestCase):

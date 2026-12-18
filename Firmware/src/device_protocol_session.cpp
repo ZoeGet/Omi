@@ -4,7 +4,7 @@
 #include "device_protocol_session.h"
 #include "monitor_light_profiles.h"
 #include "device_protocol_envelope.h"
-#if OMIPET_RAINBOW_TEST
+#if OMIPET_LIGHT_READBACK
 #include "led_controller.h"
 #endif
 #include "cJSON.h"
@@ -18,11 +18,15 @@ namespace {
 const char* const kStatuses[] = {"waitingApproval", "working", "unknown", "idle", "offline"};
 const char* const kEffectNames[] = {"solid", "rainbow", "breathe", "sweep", "centerExpand", "off"};
 
-bool addLightSetting(cJSON* parent, const char* key, const LocalLightCommand& light) {
-  cJSON* entry = cJSON_AddObjectToObject(parent, key);
+template <class Light>
+bool addLightFields(cJSON* entry, const Light& light) {
   return entry && cJSON_AddStringToObject(entry, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
          cJSON_AddNumberToObject(entry, "red", light.red) && cJSON_AddNumberToObject(entry, "green", light.green) &&
          cJSON_AddNumberToObject(entry, "blue", light.blue) && cJSON_AddNumberToObject(entry, "brightness", light.brightness);
+}
+
+bool addLightSetting(cJSON* parent, const char* key, const LocalLightCommand& light) {
+  return addLightFields(cJSON_AddObjectToObject(parent, key), light);
 }
 
 #if OMIPET_LIGHT_READBACK
@@ -34,11 +38,7 @@ bool addLightOutput(cJSON* body) {
          cJSON_AddStringToObject(value, "source", light.source) &&
          cJSON_AddStringToObject(value, "status", light.status) &&
          cJSON_AddStringToObject(value, "reason", light.reason) &&
-         cJSON_AddStringToObject(value, "effect", kEffectNames[static_cast<unsigned>(light.effect)]) &&
-         cJSON_AddNumberToObject(value, "red", light.red) &&
-         cJSON_AddNumberToObject(value, "green", light.green) &&
-         cJSON_AddNumberToObject(value, "blue", light.blue) &&
-         cJSON_AddNumberToObject(value, "brightness", light.brightness) &&
+         addLightFields(value, light) &&
          cJSON_AddNumberToObject(value, "remainingSeconds", light.remainingSeconds);
 }
 #endif
@@ -82,9 +82,8 @@ int choice(const cJSON* node, const char* const* values, std::size_t count) {
 #if OMIPET_DESKTOP_CONTROL
 const char* localLight(const cJSON* body, LocalLightCommand& command) {
   const char* const names[] = {"effect", "red", "green", "blue", "brightness"};
-  const char* const effects[] = {"solid", "rainbow", "breathe", "sweep", "centerExpand", "off"};
   if (!fields(body, names, 5)) return "invalid-light-fields";
-  const int effect = choice(field(body, "effect"), effects, 6);
+  const int effect = choice(field(body, "effect"), kEffectNames, sizeof(kEffectNames) / sizeof(*kEffectNames));
   uint32_t red = 0, green = 0, blue = 0, brightness = 0;
   if (effect < 0 || !unsignedNumber(field(body, "red"), 0, red) || red > 255 ||
       !unsignedNumber(field(body, "green"), 0, green) || green > 255 ||
@@ -383,8 +382,6 @@ SessionResult ProtocolSession::open(const char* channel, uint64_t nowMs, char* o
   //  USB 和无线握手共用同一份固件信息 / USB and wireless handshakes share the firmware identity
   if (ok) ok = cJSON_AddStringToObject(body, "firmware", OMIPET_FIRMWARE_NAME) &&
                cJSON_AddStringToObject(body, "firmwareVersion", OMIPET_FIRMWARE_VERSION);
-#endif
-#if OMIPET_RAINBOW_TEST
   if (ok) ok = cJSON_AddNumberToObject(body, "brightnessLimit", OmiPetLed::kPcb1BrightnessLimit) != nullptr;
 #endif
 #if OMIPET_LIGHT_READBACK

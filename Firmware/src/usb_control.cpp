@@ -1,4 +1,4 @@
-#include "device_protocol_experiment.h"
+#include "device_control.h"
 
 #if OMIPET_PROTOCOL_EXPERIMENT
 #include <Arduino.h>
@@ -49,7 +49,7 @@ SerialFramer<OMIPET_PROTOCOL_MAX_JSON_BYTES> gFramer;
 #endif
 }  //  内部命名空间 / Internal namespace
 
-void pollSerialExperiment(bool localLightAllowed, const char* reason) {
+void pollSerial(bool localLightAllowed, const char* reason) {
 #if OMIPET_PROTOCOL_USB
   if (!gBuffersReady) return;
   const uint64_t start = static_cast<uint64_t>(esp_timer_get_time());
@@ -94,17 +94,16 @@ void pollSerialExperiment(bool localLightAllowed, const char* reason) {
 }
 
 #if OMIPET_PROTOCOL_USB
-bool configureUsbExperiment() {
+void configureUsb() {
   //  当前 USB_MODE=1 在 setup 中首次 begin 前设置缓冲，运行后不得重设 / Current USB_MODE=1 configures buffers before the first begin in setup; never resize at runtime
   const std::size_t rx = Serial.setRxBufferSize(OMIPET_PROTOCOL_MAX_JSON_BYTES + 8);
   const std::size_t tx = Serial.setTxBufferSize(OMIPET_PROTOCOL_TX_BUFFER_BYTES);
   Serial.setTxTimeoutMs(OMIPET_PROTOCOL_WRITE_WAIT_MS);
   Serial.onEvent(ARDUINO_HW_CDC_BUS_RESET_EVENT, [](void*, esp_event_base_t, int32_t, void*) { gBusReset.store(true); });
   gBuffersReady = rx == OMIPET_PROTOCOL_MAX_JSON_BYTES + 8 && tx == OMIPET_PROTOCOL_TX_BUFFER_BYTES;
-  return gBuffersReady;
 }
 
-void reportUsbExperiment() {
+void reportUsb() {
   if (!gTransport) { Serial.printf("[PROTO] usb=unavailable buffers=%s\n", gBuffersReady ? "ready" : "failed"); return; }
   const SessionView state = gTransport->view();
   const TransportStats& stats = gTransport->stats();
@@ -122,21 +121,7 @@ void reportUsbExperiment() {
                 static_cast<unsigned long long>(gMaxPollUs), static_cast<unsigned>(esp_get_free_heap_size()));
 }
 
-SessionView usbExperimentView() {
-  if (!gTransport) return {"local", "unknown", false, 0, 0};
-  return gTransport->view();
-}
-
-LocalLightCommand usbLocalLightCommand() {
-  return gTransport ? gTransport->localLightCommand() : LocalLightCommand{};
-}
-const TaskScreen* usbTaskScreen() { return gTransport ? gTransport->taskScreen() : nullptr; }
-
-MonitorOutput usbMonitorOutput() {
-  return gTransport ? gTransport->monitorOutput() : MonitorOutput::Local;
-}
-
-bool takeUsbLocalSelection() { return gTransport && gTransport->takeLocalSelection(); }
+ControlInput takeUsbInput() { return gTransport ? gTransport->takeInput() : ControlInput{}; }
 #endif
 
 }  //  协议命名空间 / Protocol namespace

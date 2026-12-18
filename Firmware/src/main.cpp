@@ -1,88 +1,59 @@
 #include <Arduino.h>
+#include "device_control.h"
+
+#if OMIPET_PCB1_DAILY
 #include <algorithm>
 #include <cstring>
-#include <cstdint>
+#include <freertos/queue.h>
+#include "NV3007_Display.h"
 #include "aht20_sensor.h"
 #include "battery_monitor.h"
-#if OMIPET_POWER_PROBE
-#include "power_probe.h"
-#endif
 #include "buzzer.h"
-#include "NV3007_Display.h"
-#include "device_protocol_experiment.h"
-#include "led_controller.h"
-#if OMIPET_MONITOR_LIGHTS
 #include "led_arbitration.h"
-#if OMIPET_DESKTOP_CONTROL && OMIPET_MONITOR_GREEN_OFF
+#include "led_controller.h"
 #include "monitor_light_profiles.h"
-#endif
-#endif
+#include "monitor_transport_arbiter.h"
 #include "omi_pet_ui.h"
+#include "pairing_button.h"
 #include "time_service.h"
 #include "wifi_manager.h"
-#if OMIPET_NETWORK_TASK_TEST
-#include <freertos/queue.h>
-#endif
 #include "wireless_pairing.h"
-#if OMIPET_PCB1_WIRELESS
-#include "pairing_button.h"
-#endif
-#include "wireless_control.h"
-#if OMIPET_RMT_BLACK
-#include <driver/rmt.h>
-#endif
-#include "monitor_transport_arbiter.h"
-
-//  OmiPet 固件主循环和模块编排 / OmiPet firmware entry point and module orchestration
 
 namespace {
 
-uint32_t gLastSystemHeartbeatMs = 0;  //  上一次系统心跳时间 / Last system heartbeat time
+using namespace OmiPetProtocol;
+using namespace OmiPetLed;
+using OmiPetBattery::battery;
+using OmiPetSensor::aht20;
 
 constexpr uint8_t kPageButtonPin = 15;
-#if !OMIPET_PCB1_WIRELESS
-constexpr uint32_t kPageButtonDebounceMs = 25;
-#endif
 
-#if OMIPET_POWER_PROBE
 OmiPetBattery::PowerProbe gPower;
 
-#if OMIPET_BATTERY_MANAGEMENT
 //  每轮只记录一组可与万用表同步对照的数据 / Log one set per batch for a simultaneous meter comparison
-void reportBatteryBatch() {
-  const auto& bat = OmiPetBattery::battery.measurement();
-  if (!bat.valid || !bat.lastReadSucceeded || !bat.sampleCount) return;
+void reportBatteryBatch(const OmiPetBattery::BatteryMeasurement& bat) {
+  if (!bat.hasBatch()) return;
   Serial.printf("[BAT-CAL] ms=%lu adc_mv=%u batch_mv=%u filtered_mv=%u samples=%u percent=%u state=%s\n",
                 static_cast<unsigned long>(bat.timestampMs), unsigned(bat.adcMv), unsigned(bat.batchMv),
                 unsigned(bat.voltageV * 1000.0F + 0.5F), unsigned(bat.sampleCount), unsigned(bat.percent),
                 gPower.status());
 }
-#endif
 
 void samplePower() {
   const uint32_t now = millis();
   if (!gPower.due(now)) return;
   const bool vin = digitalRead(OmiPetBattery::kVinPresentNPin) == HIGH;
   const bool stat = digitalRead(OmiPetBattery::kChargeStatNPin) == HIGH;
-#if OMIPET_BATTERY_MANAGEMENT
-  if (gPower.started && gPower.vinN != vin) OmiPetBattery::battery.resetFilter();
-#endif
+  if (gPower.started && gPower.vinN != vin) battery.resetFilter();
   gPower.sample(now, vin, stat);
-#if OMIPET_POWER_UI
-  OmiPetUi::setExternalPower(!vin);
-#else
-  const auto& bat = OmiPetBattery::battery.measurement();
-  OmiPetUi::setPowerProbe(vin, stat, bat.valid && bat.lastReadSucceeded ? bat.voltageV : 0.0F);
-#endif
+  OmiPetUi::setExternalPower(gPower.externalPower());
 }
 
 void reportPower() {
-  const auto& bat = OmiPetBattery::battery.measurement();
-#if OMIPET_BATTERY_MANAGEMENT
+  const auto& bat = battery.measurement();
   Serial.printf("[BAT-STATE] ms=%lu state=%s stat_active=%u batch_valid=%u\n",
                 static_cast<unsigned long>(gPower.lastMs), gPower.status(), unsigned(gPower.chargeIndicated()),
-                unsigned(bat.valid && bat.lastReadSucceeded && bat.sampleCount != 0));
-#endif
+                unsigned(bat.hasBatch()));
   Serial.printf("[PWR] ms=%lu gpio45=%u gpio48=%u counts=%lu,%lu,%lu,%lu bat_mv=%d ok=%u age_ms=%lu\n",
                 static_cast<unsigned long>(gPower.lastMs), unsigned(gPower.vinN), unsigned(gPower.statN),
                 static_cast<unsigned long>(gPower.counts[0]), static_cast<unsigned long>(gPower.counts[1]),
@@ -90,90 +61,43 @@ void reportPower() {
                 bat.valid ? int(bat.voltageV * 1000.0F + 0.5F) : -1, unsigned(bat.lastReadSucceeded),
                 static_cast<unsigned long>(millis() - bat.timestampMs));
 }
+
+void showEnvironment(bool logReading) {
+  const auto& reading = aht20.measurement();
+  const bool valid = reading.valid && !reading.stale;
+  OmiPetUi::setEnvironment(reading.temperatureC, reading.humidityPercent, valid);
+  if (!logReading || !valid) return;
+  Serial.printf("[AHT20] offsets=enclosure t_c=%.2f rh_pct=%.2f raw_t=%lu raw_rh=%lu\n",
+                double(reading.temperatureC), double(reading.humidityPercent),
+                static_cast<unsigned long>(reading.rawTemperature), static_cast<unsigned long>(reading.rawHumidity));
+#if OMIPET_DIAGNOSTICS
+  Serial.printf("[AHT20-RAW] t_c=%.2f rh_pct=%.2f\n", double(reading.sensorTemperatureC), double(reading.sensorHumidityPercent));
 #endif
+}
 
-#if OMIPET_RMT_BLACK
-//  整条灯带逐颗短亮后全灭 / Briefly light each pixel in sequence, then turn all off
-void runRmtLedTest() {
-  constexpr rmt_channel_t channel = RMT_CHANNEL_0;
-  constexpr uint16_t bits = OmiPetLed::kLedCount * 24;
-  constexpr uint32_t clockHz = 40000000;
-  constexpr uint32_t zeroHighNs = 300;
-  constexpr uint32_t zeroLowNs = 950;
-  constexpr uint32_t oneHighNs = 650;
-  constexpr uint32_t oneLowNs = 600;
-  constexpr uint32_t resetUs = 320;
-  constexpr uint16_t testPixels = OmiPetLed::kLedCount;
-  constexpr uint8_t greenBit = 4;
-  constexpr uint32_t onTimeMs = 1000;
-
-  rmt_config_t config{};
-  config.rmt_mode = RMT_MODE_TX;
-  config.channel = channel;
-  config.gpio_num = static_cast<gpio_num_t>(OmiPetLed::kDataPin);
-  config.mem_block_num = 1;
-  config.tx_config.idle_output_en = true;
-  config.tx_config.idle_level = RMT_IDLE_LEVEL_LOW;
-  config.clk_div = 2;
-  esp_err_t status = rmt_config(&config);
-  if (status != ESP_OK) {
-    Serial.printf("[LED-RMT] config=%s\n", esp_err_to_name(status));
-    return;
+void updateSensors() {
+  //  首次测量在开机时完成，此后每五秒读取一次 / Boot takes the first sample. Subsequent reads are five seconds apart.
+  static uint32_t lastReadMs = millis();
+  const uint32_t now = millis();
+  if (now - lastReadMs >= 5000U) {
+    lastReadMs = now;
+    aht20.readMeasurement();
+    showEnvironment(true);
   }
-  status = rmt_driver_install(channel, 0, 0);
-  if (status != ESP_OK) {
-    Serial.printf("[LED-RMT] install=%s\n", esp_err_to_name(status));
-    return;
-  }
-  uint32_t actualClockHz = 0;
-  status = rmt_get_counter_clock(channel, &actualClockHz);
-  if (status == ESP_OK && actualClockHz == clockHz) {
-    rmt_item32_t zero{};
-    zero.level0 = 1;
-    zero.duration0 = zeroHighNs / 25;
-    zero.duration1 = zeroLowNs / 25;
-    rmt_item32_t one = zero;
-    one.duration0 = oneHighNs / 25;
-    one.duration1 = oneLowNs / 25;
-    static rmt_item32_t frame[bits + 1];
-    std::fill_n(frame, bits, zero);
-    frame[bits] = {};
-    frame[bits].duration0 = frame[bits].duration1 = resetUs * (clockHz / 1000000) / 2;
-    Serial.printf("[LED-RMT] gpio=%u bits=%u clock=%lu test_pixels=%u green=%u on_ms=%lu\n",
-                  static_cast<unsigned>(OmiPetLed::kDataPin), static_cast<unsigned>(bits),
-                  static_cast<unsigned long>(actualClockHz), static_cast<unsigned>(testPixels), 0x80U >> greenBit,
-                  static_cast<unsigned long>(onTimeMs));
-    delayMicroseconds(resetUs);
-
-    for (unsigned step = 0; step <= testPixels + 1U; ++step) {
-      const bool lit = step > 0 && step <= testPixels;
-      //  GRB 高位先发，只置位绿色 0x08 / GRB is MSB-first; set only green bit 0x08
-      if (lit) frame[(step - 1U) * 24U + greenBit] = one;
-      const esp_err_t written = rmt_write_items(channel, frame, bits + 1, false);
-      const esp_err_t done = written == ESP_OK ? rmt_wait_tx_done(channel, pdMS_TO_TICKS(100)) : written;
-      if (written == ESP_OK && done != ESP_OK) rmt_tx_stop(channel);
-      Serial.printf("[LED-RMT] step=%u pixel=%u write=%s done=%s\n", step, lit ? step : 0U,
-                    esp_err_to_name(written), esp_err_to_name(done));
-      if (done != ESP_OK) return;
-      if (lit) {
-        delay(onTimeMs);
-        frame[(step - 1U) * 24U + greenBit] = zero;
-      }
-    }
-    const esp_err_t cleanup = rmt_driver_uninstall(channel);
-    pinMode(OmiPetLed::kDataPin, OUTPUT);
-    digitalWrite(OmiPetLed::kDataPin, LOW);
-    Serial.printf("[LED-RMT] test=complete output=black cleanup=%s\n", esp_err_to_name(cleanup));
+  if (!battery.update()) return;
+  const auto& bat = battery.measurement();
+  OmiPetUi::setBatteryStatus(bat.percent, bat.valid);
+  if (bat.lastReadSucceeded) {
+    reportBatteryBatch(bat);
+    Serial.printf("[BAT] voltage=%.3fV percent=%u adc_gpio=%u sample=ok\n",
+                  bat.voltageV, unsigned(bat.percent), unsigned(OmiPetBattery::kBatteryAdcPin));
   } else {
-    rmt_driver_uninstall(channel);
-    Serial.printf("[LED-RMT] clock=%lu expected=%lu status=%s\n", static_cast<unsigned long>(actualClockHz),
-                  static_cast<unsigned long>(clockHz), esp_err_to_name(status));
+    Serial.printf("[BAT] sample=failed adc_gpio=%u valid=%s\n",
+                  unsigned(OmiPetBattery::kBatteryAdcPin), bat.valid ? "stale" : "no");
   }
 }
-#endif
 
 void updatePageButton() {
-#if OMIPET_PCB1_WIRELESS
   using namespace OmiPetPairing;
   static PairingButton button;
   switch (button.update(millis(), digitalRead(kPageButtonPin) == LOW, pairingActive())) {
@@ -188,184 +112,89 @@ void updatePageButton() {
       break;
     case ButtonAction::None: break;
   }
-#else
-  static bool lastPressed = false;
-  static bool stablePressed = false;
-  static uint32_t lastChangeMs = 0;
-  const bool pressed = digitalRead(kPageButtonPin) == LOW;
-  const uint32_t nowMs = millis();
-  if (pressed != lastPressed) {
-    lastPressed = pressed;
-    lastChangeMs = nowMs;
-  }
-  if (pressed == stablePressed || nowMs - lastChangeMs < kPageButtonDebounceMs) return;
-  stablePressed = pressed;
-  if (stablePressed) Serial.printf("[Function] page=%s\n", OmiPetUi::togglePage() ? "tasks" : "dashboard");
-#endif
 }
 
-#if OMIPET_WIFI_CONTROL
-OmiPetProtocol::MonitorTransportSelection gMonitorTransport;
-#if OMIPET_LIGHT_READBACK
+//  本地动画和监控动画各自计时，共享一条灯带 / Local and monitor animations keep separate timelines on one strip
+LightOwner gLightOwner = LightOwner::Local;
+EffectController gMonitorEffects(strip);
+uint8_t gLocalBrightness = kBootBrightness;
 const char* gLocalSource = "none";
 const char* gMonitorSource = "usb";
-#endif
-#endif
-
-#if OMIPET_MONITOR_LIGHTS
-OmiPetLed::LightOwner gLightOwner = OmiPetLed::LightOwner::Local;  //  上一帧的物理输出归属 / Physical output owner of the prior frame
-OmiPetLed::MonitorLightStatus gMonitorLightStatus = OmiPetLed::MonitorLightStatus::Unknown;  //  上一帧监控状态 / Prior monitor status
-#if OMIPET_DESKTOP_CONTROL && OMIPET_MONITOR_GREEN_OFF
-uint32_t gMonitorProfileRevision = UINT32_MAX;
-uint8_t gLocalBrightness = 16;
 const char* gMonitorProfileStatus = "";
-#endif
-OmiPetLed::EffectController gMonitorEffects(OmiPetLed::strip);  //  与本地灯效分离的监控扩散时间轴 / Separate monitor-expansion timeline from local effects
-#endif
 
-void updateProtocolInput() {
-#if OMIPET_PROTOCOL_EXPERIMENT
-#if OMIPET_WIFI_CONTROL
-  const bool wifiMonitor = OmiPetProtocol::monitorSessionActive(OmiPetProtocol::wirelessControlView()) &&
-                           OmiPetProtocol::wirelessMonitorOutput() == OmiPetProtocol::MonitorOutput::Connected;
-  OmiPetProtocol::pollSerialExperiment(!wifiMonitor, "monitor-mode-active");
-  const bool usbActive = OmiPetProtocol::usbExperimentView().leaseActive;
-  OmiPetProtocol::pollWirelessControl(OmiPetNetwork::wifi.connected(), !usbActive, "usb-priority");
-  if (OmiPetProtocol::takeWirelessLocalSelection()) gMonitorTransport.local(OmiPetProtocol::MonitorTransport::Wifi);
-  if (OmiPetProtocol::takeUsbLocalSelection()) gMonitorTransport.local(OmiPetProtocol::MonitorTransport::Usb);
-#else
-  OmiPetProtocol::pollSerialExperiment();
-#endif
-#endif
-}
-
-#if OMIPET_DESKTOP_CONTROL
-//  仅应用新修订的本地命令，监控期间由协议拒绝手动设置 / Apply only a new local-command revision; the protocol rejects manual settings during monitoring
-void updateDesktopLightCommand() {
-  static uint32_t appliedRevision = 0;
-  OmiPetProtocol::LocalLightCommand command = OmiPetProtocol::usbLocalLightCommand();
-#if OMIPET_WIFI_CONTROL
-  static uint32_t wifiRevision = 0;
-  const auto wifi = OmiPetProtocol::wirelessLocalLightCommand();
-  const bool usbChanged = command.revision != 0 && command.revision != appliedRevision;
-  const bool wifiChanged = wifi.revision != 0 && wifi.revision != wifiRevision;
-  appliedRevision = command.revision; wifiRevision = wifi.revision;
-  if (!usbChanged && !wifiChanged) return;
-  if (!usbChanged) command = wifi;
-#if OMIPET_LIGHT_READBACK
-  gLocalSource = usbChanged ? "usb" : "wifi";
-#endif
-#else
-  if (command.revision == 0 || command.revision == appliedRevision) return;
-  appliedRevision = command.revision;
-#endif
-  using namespace OmiPetLed;
-  using OmiPetProtocol::LocalLightEffect;
+void applyLocalLight(LocalLightCommand command) {
   strip.setBrightness(command.brightness);
-#if OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
-  gLocalBrightness = strip.brightness();
-#endif
-  EffectMode mode = EffectMode::Solid;
-  switch (command.effect) {
-    case LocalLightEffect::Solid: mode = EffectMode::Solid; break;
-    case LocalLightEffect::Rainbow: mode = EffectMode::Rainbow; break;
-    case LocalLightEffect::Breathe: mode = EffectMode::Breathe; break;
-    case LocalLightEffect::Sweep: mode = EffectMode::Sweep; break;
-    case LocalLightEffect::CenterExpand: mode = EffectMode::CenterExpand; break;
-    case LocalLightEffect::Off: mode = EffectMode::Off; break;
-  }
-  effects.setConfiguration(mode, command.red, command.green, command.blue);
-#if OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
   command.brightness = strip.brightness();
-  OmiPetProtocol::rememberLocalPreset(command);
-#endif
+  gLocalBrightness = command.brightness;
+  effects.setConfiguration(command.effect, command.red, command.green, command.blue);
+  rememberLocalPreset(command);
   Serial.printf("[LED] owner=desktop revision=%lu effect=%u rgb=%u,%u,%u brightness=%u\n",
                 static_cast<unsigned long>(command.revision), static_cast<unsigned>(command.effect),
                 command.red, command.green, command.blue, strip.brightness());
 }
-#endif
-#if OMIPET_MONITOR_LIGHTS
-//  根据当前控制通道更新任务页和实体灯带 / Update the task page and LEDs from the selected control channel
-void updateMonitorLights() {
-  using namespace OmiPetLed;
-  OmiPetProtocol::SessionView view = OmiPetProtocol::usbExperimentView();
-  auto monitorOutput = OmiPetProtocol::usbMonitorOutput();
-  const auto* taskScreen = OmiPetProtocol::usbTaskScreen();
-#if OMIPET_WIFI_CONTROL
-  const auto wifi = OmiPetProtocol::wirelessControlView();
-  const auto selected = gMonitorTransport.select(view, wifi, true);
-#if OMIPET_LIGHT_READBACK
-  gMonitorSource = selected == OmiPetProtocol::MonitorTransport::Wifi ? "wifi" : "usb";
-#endif
-  if (selected == OmiPetProtocol::MonitorTransport::Wifi) {
-    view = wifi;
-    monitorOutput = OmiPetProtocol::wirelessMonitorOutput();
-    taskScreen = OmiPetProtocol::wirelessTaskScreen();
-  }
-#endif
-  OmiPetUi::setTaskScreen(monitorOutput != OmiPetProtocol::MonitorOutput::Local,
-                         monitorOutput == OmiPetProtocol::MonitorOutput::Connected, taskScreen);
-#if OMIPET_MONITOR_GREEN_OFF
+
+//  屏幕与灯光使用同一份会话状态，断连时只清灯一次 / Display and LEDs use the same session. Clear once on disconnect.
+void updateMonitor(const ControlInput& input) {
+  static uint32_t profileRevision = UINT32_MAX;
+  OmiPetUi::setTaskScreen(input.output != MonitorOutput::Local, input.output == MonitorOutput::Connected, input.tasks);
   const LightArbitrationPolicy policy{LightFallback::Green, LightFallback::Green};
-  const LightDecision decision = arbitrateLight(view, policy, monitorOutput);
-#else
-  const LightArbitrationPolicy policy{LightFallback::Local, LightFallback::Local};
-  const LightDecision decision = arbitrateLight(view, policy);
-#endif
-  if (decision.owner == LightOwner::Off) {
-    if (gLightOwner != LightOwner::Off) {
+  const LightOwner previous = gLightOwner;
+  gLightOwner = arbitrateLight(input.view, policy, input.output).owner;
+  if (gLightOwner == LightOwner::Off) {
+    if (previous != LightOwner::Off) {
       strip.clear();
       Serial.println("[LED] owner=off reason=monitor-disconnected");
     }
-    gLightOwner = LightOwner::Off;
-    gMonitorLightStatus = MonitorLightStatus::Unknown;
     return;
   }
-  if (decision.owner != LightOwner::Monitor) {
-    if (gLightOwner != LightOwner::Local) {
-#if OMIPET_DESKTOP_CONTROL && OMIPET_MONITOR_GREEN_OFF
+  if (gLightOwner == LightOwner::Local) {
+    if (previous != LightOwner::Local) {
       strip.setBrightness(gLocalBrightness);
-#endif
       effects.refresh();
       Serial.println("[LED] owner=local reason=fallback");
     }
-    gLightOwner = LightOwner::Local;
-    gMonitorLightStatus = MonitorLightStatus::Unknown;
     return;
   }
-#if OMIPET_DESKTOP_CONTROL && OMIPET_MONITOR_GREEN_OFF
-  const auto& profiles = OmiPetProtocol::monitorProfiles.current();
-  if (gLightOwner != LightOwner::Monitor || std::strcmp(gMonitorProfileStatus, view.displayStatus) != 0 ||
-      gMonitorProfileRevision != profiles.revision) {
-    if (gLightOwner == LightOwner::Local) gLocalBrightness = strip.brightness();
-    const auto& light = profiles.forStatus(view.displayStatus);
-    strip.setBrightness(light.brightness);
-    gMonitorEffects.begin();
-    gMonitorEffects.setConfiguration(static_cast<EffectMode>(light.effect), light.red, light.green, light.blue);
-    gMonitorProfileRevision = profiles.revision;
-    gMonitorProfileStatus = view.displayStatus;
-    Serial.printf("[LED] owner=monitor status=%s profile_revision=%lu effect=%u brightness=%u\n",
-      view.displayStatus, static_cast<unsigned long>(profiles.revision), static_cast<unsigned>(light.effect), strip.brightness());
-  }
-#else
-  if (gLightOwner != LightOwner::Monitor || gMonitorLightStatus != decision.status) {
-    MonitorLightRgb color{};
-    if (!monitorLightRgb(decision.status, color)) return;
-    if (gLightOwner != LightOwner::Monitor) {
-      gMonitorEffects.begin();
-      gMonitorEffects.setCenterExpand(color.red, color.green, color.blue);
-    } else {
-      gMonitorEffects.setColor(color.red, color.green, color.blue);
-    }
-    Serial.printf("[LED] owner=monitor effect=center_expand status=%s brightness=%u\n", view.displayStatus,
-                  static_cast<unsigned>(strip.brightness()));
-  }
-#endif
-  gLightOwner = LightOwner::Monitor;
-  gMonitorLightStatus = decision.status;
+
+  const auto& profiles = monitorProfiles.current();
+  const char* status = input.view.displayStatus;
+  if (previous == LightOwner::Monitor && profileRevision == profiles.revision &&
+      std::strcmp(gMonitorProfileStatus, status) == 0) return;
+  if (previous == LightOwner::Local) gLocalBrightness = strip.brightness();
+  const auto& light = profiles.forStatus(status);
+  strip.setBrightness(light.brightness);
+  gMonitorEffects.begin();
+  gMonitorEffects.setConfiguration(light.effect, light.red, light.green, light.blue);
+  profileRevision = profiles.revision;
+  gMonitorProfileStatus = status;
+  Serial.printf("[LED] owner=monitor status=%s profile_revision=%lu effect=%u brightness=%u\n",
+                status, static_cast<unsigned long>(profileRevision), static_cast<unsigned>(light.effect), strip.brightness());
 }
-#endif
-#if OMIPET_NETWORK_TASK_TEST
+
+void updateControls() {
+  static MonitorTransportSelection transport;
+  //  先处理 USB，本轮新租约立即限制无线写入 / Poll USB first so a new lease blocks Wi-Fi writes in this same loop
+  pollSerial(!wirelessMonitorActive());
+  const auto usb = takeUsbInput();
+  pollWirelessControl(OmiPetNetwork::wifi.connected(), !usb.view.leaseActive, "usb-priority");
+  const auto wifi = takeWirelessInput();
+
+  if (usb.localSelected) transport.local(MonitorTransport::Usb);
+  else if (wifi.localSelected) transport.local(MonitorTransport::Wifi);
+  const auto source = transport.takeCommand(usb.command.revision, wifi.command.revision);
+  if (source != MonitorTransport::None) {
+    const bool wired = source == MonitorTransport::Usb;
+    gLocalSource = wired ? "usb" : "wifi";
+    applyLocalLight(wired ? usb.command : wifi.command);
+  }
+  flushLocalBrightness();
+
+  //  无线控制只接收已认证请求，活动监控仍以 USB 为先 / Only authenticated requests reach Wi-Fi control. Active USB monitoring wins.
+  const bool wireless = transport.select(usb.view, wifi.view, true) == MonitorTransport::Wifi;
+  gMonitorSource = wireless ? "wifi" : "usb";
+  updateMonitor(wireless ? wifi : usb);
+}
+
 //  后台任务独占配网和校时，主循环只读取最新快照并绘制屏幕 / Only the worker runs Wi-Fi and NTP, and only the loop renders the latest snapshot
 struct NetworkSnapshot {
   OmiPetTime::DateTime time;
@@ -426,44 +255,24 @@ struct LoopPeaks {
     since = now;
   }
 } gPeaks;
-#elif !OMIPET_OFFLINE_LED_TEST
-void refreshNetworkAndTimeUi() {
-  const bool wifiConnected = OmiPetNetwork::wifi.connected();
-  OmiPetTime::ntp.update(wifiConnected);
-  const OmiPetTime::DateTime currentDateTime = OmiPetTime::ntp.current();
-  OmiPetUi::setDateTime(currentDateTime.valid, currentDateTime.year,
-                        currentDateTime.month, currentDateTime.day,
-                        currentDateTime.hour, currentDateTime.minute);
-  const String currentWifiSsid = OmiPetNetwork::wifi.ssid();
-  OmiPetUi::setNetworkStatus(wifiConnected,
-                             OmiPetNetwork::wifi.provisioning(),
-                             currentWifiSsid.c_str());
-}
-#endif
-//  持续输出系统心跳，帮助区分识别失败和系统停滞 / Print a persistent heartbeat to distinguish recognition failures from a stalled system
+
 void updateSystemHeartbeat() {
-  if (millis() - gLastSystemHeartbeatMs < 2000U) {
-    return;
-  }
-  gLastSystemHeartbeatMs = millis();
+  static uint32_t lastHeartbeatMs = 0;
+  if (millis() - lastHeartbeatMs < 2000U) return;
+  lastHeartbeatMs = millis();
 #if OMIPET_DIAGNOSTICS
   //  复用心跳和最近的传感器状态，不额外触发测量 / Reuse the heartbeat and latest sensor state without triggering another measurement
   Serial.printf("[DIAG] heap_free=%lu heap_min=%lu psram_free=%lu aht_error=%u aht_failures=%lu stale=%u\n",
                 static_cast<unsigned long>(ESP.getFreeHeap()),
                 static_cast<unsigned long>(ESP.getMinFreeHeap()),
                 static_cast<unsigned long>(ESP.getFreePsram()),
-                unsigned(OmiPetSensor::aht20.lastError()),
-                static_cast<unsigned long>(OmiPetSensor::aht20.consecutiveFailures()),
-                unsigned(OmiPetSensor::aht20.measurement().stale));
+                unsigned(aht20.lastError()),
+                static_cast<unsigned long>(aht20.consecutiveFailures()),
+                unsigned(aht20.measurement().stale));
 #endif
-#if OMIPET_POWER_PROBE
   reportPower();
-#endif
   Serial.printf("[SYS] alive ms=%lu wifi=%s\n",
                 static_cast<unsigned long>(millis()),
-#if OMIPET_OFFLINE_LED_TEST
-                "disabled");
-#elif OMIPET_NETWORK_TASK_TEST
                 gNetwork.connected ? "connected" : "offline");
   Serial.printf("[NET] portal=%u synced=%u age_ms=%u wifi_max_ms=%u ntp_max_ms=%u "
                 "loop_max_ms=%u led=%u usb=%u sensors=%u ui=%u\n",
@@ -471,17 +280,11 @@ void updateSystemHeartbeat() {
                 unsigned(millis() - gNetwork.publishedMs), unsigned(gNetwork.maxWifiMs),
                 unsigned(gNetwork.maxNtpMs), unsigned(gPeaks.total), unsigned(gPeaks.leds),
                 unsigned(gPeaks.usb), unsigned(gPeaks.sensors), unsigned(gPeaks.ui));
-#else
-                OmiPetNetwork::wifi.connected() ? "connected" : "offline");
-#endif
-#if OMIPET_PROTOCOL_USB
-  OmiPetProtocol::reportUsbExperiment();
-#endif
+  reportUsb();
 }
 
 }  //  匿名命名空间 / Anonymous namespace
 
-#if OMIPET_LIGHT_READBACK
 bool OmiPetLed::readLightOutput(LightOutput& output) {
   output = LightOutput{};
   if (!readLightTimer(output.remainingSeconds)) return false;
@@ -505,64 +308,38 @@ bool OmiPetLed::readLightOutput(LightOutput& output) {
   else (monitor ? gMonitorEffects : effects).readEffect(output);
   return true;
 }
-#endif
 
 //  初始化所有硬件驱动和业务模块 / Initialize all hardware drivers and application modules
 void setup() {
-#if OMIPET_PROTOCOL_USB
-  OmiPetProtocol::configureUsbExperiment();
-#endif
+  configureUsb();
   Serial.begin(115200);
-  OmiPetLed::strip.begin(16);
+  strip.begin(kBootBrightness);
   delay(1500);
   Serial.println("[BOOT] setup entered");
-#if OMIPET_PCB1_DAILY
   Serial.println("[BOOT] firmware=" OMIPET_FIRMWARE_NAME " version=" OMIPET_FIRMWARE_VERSION);
-#elif OMIPET_PCB1
-  Serial.println("[BOOT] firmware=omi");
-#endif
   Serial.flush();
 
   //  初始化灯带和非阻塞动效 / Initialize the strip and non-blocking effects
-#if OMIPET_DESKTOP_CONTROL && OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
-  OmiPetProtocol::beginMonitorProfiles();
-#endif
-  OmiPetLed::effects.begin();
-  OmiPetLed::effects.setOff();
-#if OMIPET_RMT_BLACK
-  runRmtLedTest();
-#elif OMIPET_PCB1_DAILY || (OMIPET_BOOT_RAINBOW_10MIN && !OMIPET_POWER_PROBE)
+  beginMonitorProfiles();
+  effects.begin();
+  effects.setOff();
   Serial.println("[LED] boot=rainbow pending=1");
-#elif OMIPET_RAINBOW_TEST
-  Serial.println("[LED] boot=off rainbow=enabled");
-#else
-  Serial.println("[LED] boot=off");
-#endif
 
   //  初始化无源蜂鸣器，但不自动播放声音 / Initialize the passive buzzer without playing sound automatically
   OmiPetBuzzer::buzzer.begin();
   pinMode(kPageButtonPin, INPUT);
   Serial.println("[Function] gpio=15 active=low");
   //  在启动 Wi-Fi 前先采集一次电池电压 / Take an initial battery reading before starting Wi-Fi
-  OmiPetBattery::battery.begin();
-#if OMIPET_POWER_PROBE
+  battery.begin();
   pinMode(OmiPetBattery::kVinPresentNPin, INPUT);
   pinMode(OmiPetBattery::kChargeStatNPin, INPUT);
-#if OMIPET_POWER_UI
   Serial.println("[PWR] ui=bolt-percent vin_active=low");
-#endif
   samplePower();
   reportPower();
-#if OMIPET_BATTERY_MANAGEMENT
-  reportBatteryBatch();
-#endif
-#endif
-  const OmiPetBattery::BatteryMeasurement& initialBatteryReading =
-      OmiPetBattery::battery.measurement();
-  OmiPetUi::setBatteryStatus(initialBatteryReading.percent,
-                             initialBatteryReading.valid);
+  const auto& bat = battery.measurement();
+  reportBatteryBatch(bat);
+  OmiPetUi::setBatteryStatus(bat.percent, bat.valid);
 
-  //  初始化 LCD 并打开背光 / Initialize the LCD and enable the backlight
   //  初始化和窗口命令保持原频率，只加速 RGB565 数据 / Keep setup and window commands at the original rate and accelerate RGB565 data only
   constexpr uint32_t kLcdCommandHz = 8000000UL;
   constexpr uint32_t kLcdPixelHz = 20000000UL;
@@ -575,20 +352,8 @@ void setup() {
                 static_cast<unsigned>(OmiPetDisplay::lcd.height()));
   OmiPetDisplay::lcd.setBacklight(true);
 
-  //  初始化 AHT20 并尝试获取首个测量值 / Initialize AHT20 and try to obtain the first measurement
-  const bool sensorReady = OmiPetSensor::aht20.begin();
-  if (sensorReady) {
-    OmiPetSensor::aht20.readMeasurement();
-  }
-  const OmiPetSensor::Aht20Measurement& initialReading =
-      OmiPetSensor::aht20.measurement();
-  OmiPetUi::setEnvironment(initialReading.temperatureC,
-                           initialReading.humidityPercent,
-                           initialReading.valid && !initialReading.stale);
-  //  初始化联网时间服务，未同步前显示占位符 / Initialize network time service and show placeholders until synchronized
-#if !OMIPET_OFFLINE_LED_TEST && !OMIPET_NETWORK_TASK_TEST
-  OmiPetTime::ntp.begin();
-#endif
+  if (aht20.begin()) aht20.readMeasurement();
+  showEnvironment(false);
   OmiPetUi::setDateTime(false, 0, 0, 0, 0, 0);
   //  先绘制界面，再执行可能等待 Wi-Fi 的连接流程 / Draw the UI before starting the potentially waiting Wi-Fi connection flow
   OmiPetUi::setNetworkStatus(false, false, nullptr);
@@ -598,136 +363,43 @@ void setup() {
   Serial.printf("[LCD] command_hz=%u pixel_hz=%u first_frame_us=%u\n",
                 unsigned(kLcdCommandHz), unsigned(kLcdPixelHz), unsigned(frameUs));
 
-#if OMIPET_PCB1_DAILY
   //  首屏就绪后用开机亮度启动彩虹，不改写本地偏好或监控规则 / Start the rainbow at boot brightness without changing saved presets or monitor rules
-  OmiPetLed::effects.setRainbow();
-  Serial.printf("[LED] boot=rainbow brightness=%u\n", unsigned(OmiPetLed::strip.brightness()));
-#endif
+  effects.setRainbow();
+  Serial.printf("[LED] boot=rainbow brightness=%u\n", unsigned(strip.brightness()));
 
-  //  初始化 Wi-Fi；无已保存配置时开启网页配网热点 / Initialize Wi-Fi; start the web portal when no saved configuration exists
-#if OMIPET_OFFLINE_LED_TEST
-  Serial.println("[TEST] wifi=disabled ntp=disabled");
-#elif OMIPET_NETWORK_TASK_TEST
   beginNetworkTask();
-#if OMIPET_BOOT_RAINBOW_10MIN && !OMIPET_POWER_PROBE
-  //  屏幕初始化完成后开始计时彩虹 / Start the timed rainbow after display initialization
-  static_assert(OmiPetLed::kPcb1BrightnessLimit == 16, "Boot test requires a 16/255 ceiling");
-  OmiPetLed::effects.setRainbow();
-  Serial.printf("[LED] boot=rainbow brightness=%u\n", unsigned(OmiPetLed::strip.brightness()));
-#endif
-#else
-  OmiPetNetwork::wifi.begin();
-  refreshNetworkAndTimeUi();
-#endif
 }
 
-//  依次更新网络、灯效、板载输入、传感器和 UI / Update network, lighting, onboard input, sensors, and UI in order
 void loop() {
-  //  处理 WiFiManager 网页配网和连接状态 / Process WiFiManager provisioning and connection state
-#if OMIPET_NETWORK_TASK_TEST
   uint32_t loopStart = millis();
   uint32_t stageStart = loopStart;
-#elif !OMIPET_OFFLINE_LED_TEST
-  OmiPetNetwork::wifi.update();
-#endif
-#if OMIPET_WIFI_PAIRING
   OmiPetPairing::updateWirelessPairing(OmiPetNetwork::wifi.connected());
-#endif
-#if OMIPET_MONITOR_LIGHTS
-  if (gLightOwner == OmiPetLed::LightOwner::Monitor) gMonitorEffects.update();
-  else if (gLightOwner == OmiPetLed::LightOwner::Local) OmiPetLed::effects.update();
-#else
-  OmiPetLed::effects.update();
-#endif
-#if OMIPET_NETWORK_TASK_TEST
+  if (gLightOwner == LightOwner::Monitor) gMonitorEffects.update();
+  else if (gLightOwner == LightOwner::Local) effects.update();
   gPeaks.record(gPeaks.leds, stageStart);
-#endif
-#if OMIPET_POWER_PROBE
   samplePower();
-#endif
   updateSystemHeartbeat();
   updatePageButton();
-  updateProtocolInput();
-#if OMIPET_DESKTOP_CONTROL
-  updateDesktopLightCommand();
-#if OMIPET_MONITOR_LIGHTS && OMIPET_MONITOR_GREEN_OFF
-  OmiPetProtocol::flushLocalBrightness();
-#endif
-#endif
-#if OMIPET_MONITOR_LIGHTS
-  updateMonitorLights();
-#endif
-#if OMIPET_NETWORK_TASK_TEST
+  updateControls();
   gPeaks.record(gPeaks.usb, stageStart);
-#endif
-#if !OMIPET_OFFLINE_LED_TEST
   refreshNetworkAndTimeUi();
-#endif
-  //  每 5 秒读取一次温湿度，降低传感器自热和总线占用 / Read every 5 seconds to reduce sensor self-heating and bus usage
-  static uint32_t lastSensorReadMs = millis();
-  bool sensorUpdated = false;
-  if (millis() - lastSensorReadMs >= 5000U) {
-    lastSensorReadMs = millis();
-#if OMIPET_AHT20_ASYNC
-    sensorUpdated = !OmiPetSensor::aht20.startMeasurement();
-#else
-    OmiPetSensor::aht20.readMeasurement();
-    sensorUpdated = true;
-#endif
-  }
-#if OMIPET_AHT20_ASYNC
-  sensorUpdated = OmiPetSensor::aht20.updateMeasurement() || sensorUpdated;
-#endif
-  if (sensorUpdated) {
-    const OmiPetSensor::Aht20Measurement& reading =
-        OmiPetSensor::aht20.measurement();
-    OmiPetUi::setEnvironment(reading.temperatureC, reading.humidityPercent,
-                             reading.valid && !reading.stale);
-#if OMIPET_AHT20_NO_OFFSETS || OMIPET_AHT20_ENCLOSURE
-    if (reading.valid && !reading.stale) {
-#if OMIPET_AHT20_ENCLOSURE
-      Serial.printf("[AHT20] offsets=enclosure t_c=%.2f rh_pct=%.2f raw_t=%lu raw_rh=%lu\n",
-#else
-      Serial.printf("[AHT20] offsets=off t_c=%.2f rh_pct=%.2f raw_t=%lu raw_rh=%lu\n",
-#endif
-                    static_cast<double>(reading.temperatureC), static_cast<double>(reading.humidityPercent),
-                    static_cast<unsigned long>(reading.rawTemperature), static_cast<unsigned long>(reading.rawHumidity));
-#if OMIPET_DIAGNOSTICS
-      Serial.printf("[AHT20-RAW] t_c=%.2f rh_pct=%.2f\n",
-                    static_cast<double>(reading.sensorTemperatureC),
-                    static_cast<double>(reading.sensorHumidityPercent));
-#endif
-    }
-#endif
-  }
-  if (OmiPetBattery::battery.update()) {
-    const OmiPetBattery::BatteryMeasurement& batteryReading =
-        OmiPetBattery::battery.measurement();
-    OmiPetUi::setBatteryStatus(batteryReading.percent,
-                               batteryReading.valid);
-    if (batteryReading.lastReadSucceeded) {
-#if OMIPET_BATTERY_MANAGEMENT
-      reportBatteryBatch();
-#endif
-      Serial.printf("[BAT] voltage=%.3fV percent=%u adc_gpio=%u sample=ok\n",
-                    batteryReading.voltageV,
-                    static_cast<unsigned>(batteryReading.percent),
-                    static_cast<unsigned>(OmiPetBattery::kBatteryAdcPin));
-    } else {
-      Serial.printf("[BAT] sample=failed adc_gpio=%u valid=%s\n",
-                    static_cast<unsigned>(OmiPetBattery::kBatteryAdcPin),
-                    batteryReading.valid ? "stale" : "no");
-    }
-  }
-  //  维护蜂鸣器非阻塞播放状态 / Maintain the buzzer's non-blocking playback state
+  updateSensors();
   OmiPetBuzzer::buzzer.update();
-#if OMIPET_NETWORK_TASK_TEST
   gPeaks.record(gPeaks.sensors, stageStart);
-#endif
   OmiPetUi::update();
-#if OMIPET_NETWORK_TASK_TEST
   gPeaks.record(gPeaks.ui, stageStart);
   gPeaks.record(gPeaks.total, loopStart);
-#endif
   vTaskDelay(1);
 }
+
+#else
+//  隔离协议编译检查只需串口入口，不启动板载外设 / Compile-only protocol probes need a serial entry point without board peripherals
+void setup() {
+#if OMIPET_PROTOCOL_USB
+  OmiPetProtocol::configureUsb();
+#endif
+  Serial.begin(115200);
+}
+
+void loop() { OmiPetProtocol::pollSerial(); }
+#endif

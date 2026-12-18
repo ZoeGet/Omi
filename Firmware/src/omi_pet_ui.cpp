@@ -345,13 +345,28 @@ void flush(int x, int y, int width, int height) {
 
 bool changed(const char* a, const char* b) { return std::strcmp(a, b) != 0; }
 
+void rememberFrame(Page current) {
+  gRendered = gState;
+  gRenderedTasks = gTasks;
+  gRenderedPage = current;
+}
+
+bool networkChanged() {
+  return gState.network != gRendered.network || gState.provisioning != gRendered.provisioning;
+}
+
+bool batteryChanged() {
+#if OMIPET_POWER_UI
+  if (gState.externalPower != gRendered.externalPower) return true;
+#endif
+  return gState.batteryValid != gRendered.batteryValid || gState.battery != gRendered.battery;
+}
+
 bool sameState() {
 #if OMIPET_PCB1_WIRELESS
   if (gState.pairingNotice != gRendered.pairingNotice) return false;
 #endif
-#if OMIPET_POWER_UI
-  if (gState.externalPower != gRendered.externalPower) return false;
-#elif OMIPET_POWER_PROBE
+#if OMIPET_POWER_PROBE && !OMIPET_POWER_UI
   if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN ||
       gState.centivolts != gRendered.centivolts) return false;
 #endif
@@ -362,8 +377,7 @@ bool sameState() {
       changed(gState.clock, gRendered.clock) || changed(gState.date, gRendered.date) ||
       changed(gState.pairingCode, gRendered.pairingCode) ||
       changed(gState.pairingAddress, gRendered.pairingAddress) || gState.timeValid != gRendered.timeValid ||
-      gState.network != gRendered.network || gState.provisioning != gRendered.provisioning ||
-      gState.batteryValid != gRendered.batteryValid || gState.battery != gRendered.battery ||
+      networkChanged() || batteryChanged() ||
       gState.tasks != gRendered.tasks || gState.pairingSeconds != gRendered.pairingSeconds ||
       gTasks.available != gRenderedTasks.available || gTasks.active != gRenderedTasks.active ||
       gTasks.hasLabels != gRenderedTasks.hasLabels || gTasks.soloRows != gRenderedTasks.soloRows ||
@@ -402,9 +416,7 @@ void refresh() {
     if (gFullRow < 0 || current != gRenderedPage) {
       gFullRow = 0;
       gFullStale = false;
-      gRendered = gState;
-      gRenderedTasks = gTasks;
-      gRenderedPage = current;
+      rememberFrame(current);
     }
     //  每轮只传一块，中途更新后补绘 / Transfer one chunk per loop and repaint on changes
     gFullStale = gFullStale || !sameState();
@@ -418,118 +430,112 @@ void refresh() {
     }
     return;
   }
-  else {
+
 #if OMIPET_PCB1_DAILY
-    const bool networkChanged = gState.network != gRendered.network || gState.provisioning != gRendered.provisioning;
-    if (networkChanged) flush(279, 4, 43, 22);
-    if (gState.externalPower != gRendered.externalPower || gState.battery != gRendered.battery ||
-        gState.batteryValid != gRendered.batteryValid) flush(322, 4, 88, 22);
-    if (current == Page::Dashboard) {
-      if (changed(gState.date, gRendered.date) || (!gState.timeValid && networkChanged)) flush(16, 8, 178, 29);
-      if (changed(gState.clock, gRendered.clock)) {
-        if (gState.timeValid != gRendered.timeValid) flush(10, 38, 201, 66);
-        else {
-          int x = (221 - textWidth(gState.clock, 74)) / 2;
-          for (unsigned i = 0; i < 5; ++i) {
-            const auto* digit = glyph(gState.clock[i], 74);
-            if (digit && gState.clock[i] != gRendered.clock[i]) flush(x + digit->left, 38, digit->width, 66);
-            if (digit) x += digit->advance;
-          }
+  const bool network = networkChanged();
+  if (network) flush(279, 4, 43, 22);
+  if (batteryChanged()) flush(322, 4, 88, 22);
+  if (current == Page::Dashboard) {
+    if (changed(gState.date, gRendered.date) || (!gState.timeValid && network)) flush(16, 8, 178, 29);
+    if (changed(gState.clock, gRendered.clock)) {
+      if (gState.timeValid != gRendered.timeValid) flush(10, 38, 201, 66);
+      else {
+        int x = (221 - textWidth(gState.clock, 74)) / 2;
+        for (unsigned i = 0; i < 5; ++i) {
+          const auto* digit = glyph(gState.clock[i], 74);
+          if (digit && gState.clock[i] != gRendered.clock[i]) flush(x + digit->left, 38, digit->width, 66);
+          if (digit) x += digit->advance;
         }
       }
-      if (changed(gState.temperature, gRendered.temperature)) flush(40, 106, 82, 30);
-      if (changed(gState.humidity, gRendered.humidity)) flush(145, 106, 68, 30);
-    } else if (current == Page::Tasks) {
+    }
+    if (changed(gState.temperature, gRendered.temperature)) flush(40, 106, 82, 30);
+    if (changed(gState.humidity, gRendered.humidity)) flush(145, 106, 68, 30);
+  } else if (current == Page::Tasks) {
 #if OMIPET_WEEKLY_QUOTA
-      if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining) flush(234, 4, 44, 22);
+    if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining) flush(234, 4, 44, 22);
 #endif
+    if (gTasks.active == 1) {
+      if (gTasks.soloRows != gRenderedTasks.soloRows ||
+          std::memcmp(gTasks.raster, gRenderedTasks.raster, sizeof(gTasks.raster)) != 0)
+        flush(21, 78, 200, 45);
+    } else if (gTasks.active > 1) {
       const bool labelsChanged = gTasks.hasLabels != gRenderedTasks.hasLabels ||
           std::memcmp(gTasks.labels(), gRenderedTasks.labels(), gTasks.kLabelBytes) != 0;
       int row = 0;
       for (unsigned i = 0; i < 4; ++i) {
         const auto& card = gTasks.cards[i];
-        const auto& old = gRenderedTasks.cards[i];
         if (!card.used) continue;
-        const bool titleChanged = std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0;
-        if (gTasks.active == 1) {
-          if (gTasks.soloRows != gRenderedTasks.soloRows ||
-              std::memcmp(gTasks.raster, gRenderedTasks.raster, sizeof(gTasks.raster)) != 0)
-            flush(21, 78, 200, 45);
-        } else if (gTasks.active > 1 && (titleChanged || card.waiting != old.waiting || labelsChanged)) {
-          const int y = 33 + (2 * row + 1) * 51 / std::min(4, int(gTasks.active));
-          flush(19, y - 10, 267, 21);
-        }
+        if (labelsChanged || card.waiting != gRenderedTasks.cards[i].waiting ||
+            std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0)
+          flush(19, taskRowCenter(row) - 10, 267, 21);
         ++row;
       }
-    } else if (current == Page::Pairing && !gState.pairingNotice) {
-      if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(44, 36, 182, 26);
-      if (changed(gState.pairingCode, gRendered.pairingCode)) flush(15, 64, 195, 42);
-      if (gState.pairingSeconds != gRendered.pairingSeconds) flush(177, 112, 53, 21);
     }
+  } else if (current == Page::Pairing && !gState.pairingNotice) {
+    if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(44, 36, 182, 26);
+    if (changed(gState.pairingCode, gRendered.pairingCode)) flush(15, 64, 195, 42);
+    if (gState.pairingSeconds != gRendered.pairingSeconds) flush(177, 112, 53, 21);
+  }
 #else
-    if (gState.network != gRendered.network || gState.provisioning != gRendered.provisioning)
-      flush(headerLayout(current).networkRight - 44, 4, 45, 19);
+  if (networkChanged())
+    flush(headerLayout(current).networkRight - 44, 4, 45, 19);
 #if OMIPET_POWER_UI
-    //  电量位数变化会移动闪电，一次刷新覆盖新旧位置 / Redraw both bolt positions when the digit count changes
-    if (gState.externalPower != gRendered.externalPower || gState.battery != gRendered.battery ||
-        gState.batteryValid != gRendered.batteryValid)
-      flush(322, 4, 88, 19);
+  //  电量位数变化会移动闪电，一次刷新覆盖新旧位置 / Redraw both bolt positions when the digit count changes
+  if (batteryChanged())
+    flush(322, 4, 88, 19);
 #else
-    if (gState.battery != gRendered.battery || gState.batteryValid != gRendered.batteryValid)
-      flush(378, 4, 32, 19);
+  if (batteryChanged())
+    flush(378, 4, 32, 19);
 #if OMIPET_POWER_PROBE
-    if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN) flush(303, 4, 72, 19);
-    if (gState.centivolts != gRendered.centivolts) flush(183, 4, 58, 19);
+  if (gState.vinN != gRendered.vinN || gState.statN != gRendered.statN) flush(303, 4, 72, 19);
+  if (gState.centivolts != gRendered.centivolts) flush(183, 4, 58, 19);
 #endif
 #endif
-    if (current == Page::Tasks) {
-      if (gTasks.active != gRenderedTasks.active)
-        flush(headerLayout(current).labelX, 4, 105, 19);
+  if (current == Page::Tasks) {
+    if (gTasks.active != gRenderedTasks.active)
+      flush(headerLayout(current).labelX, 4, 105, 19);
 #if OMIPET_WEEKLY_QUOTA
-      if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining)
-        flush(kQuotaValueX, 4, 38, 19);
-#endif
-    }
-    if (current == Page::Dashboard) {
-      if (gState.timeValid != gRendered.timeValid) flush(96, 44, 158, 49);
-      else if (changed(gState.clock, gRendered.clock)) {
-        int x = 101;
-        for (unsigned i = 0; i < 5; ++i) {
-          const auto* item = glyph(gState.clock[i], 43);
-          if (item && gState.clock[i] != gRendered.clock[i]) flush(x, 44, item->advance + 1, 49);
-          if (item) x += item->advance;
-        }
-      }
-      if (changed(gState.date, gRendered.date)) flush(96, 96, 158, 22);
-      if (changed(gState.temperature, gRendered.temperature)) flush(267, 55, 149, 29);
-      if (changed(gState.humidity, gRendered.humidity)) flush(267, 102, 149, 27);
-      if (gState.timeValid != gRendered.timeValid) flush(330, 123, 98, 19);
-    } else if (current == Page::Tasks) {
-      if (gTasks.active != gRenderedTasks.active) flush(0, 125, kWidth, 17);
-      for (unsigned i = 0; i < 4; ++i) {
-        const auto& card = gTasks.cards[i];
-        const auto& old = gRenderedTasks.cards[i];
-        const int x = 12 + (i % 2) * 208, y = 31 + (i / 2) * 49;
-        if (card.used != old.used) flush(x, y, 196, 45);
-        else if (card.used) {
-          if (std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0) flush(x + 12, y + 4, 160, 16);
-          if (card.waiting != old.waiting) flush(x, y + 9, 3, 29);
-          if (card.waiting != old.waiting || gTasks.hasLabels != gRenderedTasks.hasLabels ||
-              std::memcmp(gTasks.labels(), gRenderedTasks.labels(), gTasks.kLabelBytes) != 0)
-            flush(x + 9, y + 25, 92, 18);
-        }
-      }
-    } else if (current == Page::Pairing) {
-      if (changed(gState.pairingCode, gRendered.pairingCode))
-        flush(kPairingDividerX + 1, 54, kWidth - kPairingDividerX - 1, 40);
-      if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(0, 54, kPairingDividerX, 40);
-      if (gState.pairingSeconds != gRendered.pairingSeconds) flush(302, 111, 108, 18);
-    }
+    if (gTasks.weeklyRemaining != gRenderedTasks.weeklyRemaining)
+      flush(kQuotaValueX, 4, 38, 19);
 #endif
   }
-  gRendered = gState;
-  gRenderedTasks = gTasks;
-  gRenderedPage = current;
+  if (current == Page::Dashboard) {
+    if (gState.timeValid != gRendered.timeValid) flush(96, 44, 158, 49);
+    else if (changed(gState.clock, gRendered.clock)) {
+      int x = 101;
+      for (unsigned i = 0; i < 5; ++i) {
+        const auto* item = glyph(gState.clock[i], 43);
+        if (item && gState.clock[i] != gRendered.clock[i]) flush(x, 44, item->advance + 1, 49);
+        if (item) x += item->advance;
+      }
+    }
+    if (changed(gState.date, gRendered.date)) flush(96, 96, 158, 22);
+    if (changed(gState.temperature, gRendered.temperature)) flush(267, 55, 149, 29);
+    if (changed(gState.humidity, gRendered.humidity)) flush(267, 102, 149, 27);
+    if (gState.timeValid != gRendered.timeValid) flush(330, 123, 98, 19);
+  } else if (current == Page::Tasks) {
+    if (gTasks.active != gRenderedTasks.active) flush(0, 125, kWidth, 17);
+    for (unsigned i = 0; i < 4; ++i) {
+      const auto& card = gTasks.cards[i];
+      const auto& old = gRenderedTasks.cards[i];
+      const int x = 12 + (i % 2) * 208, y = 31 + (i / 2) * 49;
+      if (card.used != old.used) flush(x, y, 196, 45);
+      else if (card.used) {
+        if (std::memcmp(gTasks.title(i), gRenderedTasks.title(i), gTasks.kTitleBytes) != 0) flush(x + 12, y + 4, 160, 16);
+        if (card.waiting != old.waiting) flush(x, y + 9, 3, 29);
+        if (card.waiting != old.waiting || gTasks.hasLabels != gRenderedTasks.hasLabels ||
+            std::memcmp(gTasks.labels(), gRenderedTasks.labels(), gTasks.kLabelBytes) != 0)
+          flush(x + 9, y + 25, 92, 18);
+      }
+    }
+  } else if (current == Page::Pairing) {
+    if (changed(gState.pairingCode, gRendered.pairingCode))
+      flush(kPairingDividerX + 1, 54, kWidth - kPairingDividerX - 1, 40);
+    if (changed(gState.pairingAddress, gRendered.pairingAddress)) flush(0, 54, kPairingDividerX, 40);
+    if (gState.pairingSeconds != gRendered.pairingSeconds) flush(302, 111, 108, 18);
+  }
+#endif
+  rememberFrame(current);
   gRenderedValid = true;
 }
 }  //  匿名命名空间 / Anonymous namespace
@@ -538,9 +544,7 @@ void begin() {
   gStarted = true;
   gFullRow = -1;
   flush(0, 0, kWidth, kHeight);
-  gRendered = gState;
-  gRenderedTasks = gTasks;
-  gRenderedPage = page();
+  rememberFrame(page());
   gRenderedValid = true;
 }
 

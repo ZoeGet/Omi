@@ -41,11 +41,8 @@ class ProtocolTransport {
 
   void setMonitorProfileStore(MonitorProfileStore* store) { session_.setMonitorProfileStore(store); }
   SessionView view() const { return session_.view(); }
-  const TaskScreen* taskScreen() const { return session_.taskScreen(); }
-  LocalLightCommand localLightCommand() const { return session_.localLightCommand(); }
+  ControlInput takeInput() { return ControlInput(&session_); }
   void allowLocalLightCommand(bool allowed, const char* reason = "monitor-mode-active") { session_.allowLocalLightCommand(allowed, reason); }
-  bool takeLocalSelection() { return session_.takeLocalSelection(); }
-  MonitorOutput monitorOutput() const { return session_.monitorOutput(); }
   const TransportStats& stats() const { return stats_; }
 
   template <class Port, class NewToken>

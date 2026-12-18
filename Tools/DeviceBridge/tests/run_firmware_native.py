@@ -115,7 +115,7 @@ def main():
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *fixture_flags,
              "-I" + path(native), "-I" + path(includes), "-I" + path(cjson),
              path(native / "protocol_native.cpp"), path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_experiment.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/usb_control.cpp"), path(output / "cjson.o"),
              "-o", path(output / "protocol_native")])
         fixture = output / "host-frames.txt"
         snapshot = dict(revision=1, validForMs=0, sourceLiveness="unverified", overallStatus="unknown", sessions=[
@@ -162,7 +162,7 @@ def main():
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
                  "-DOMIPET_PCB1_DAILY=1", '-DOMIPET_FIRMWARE_VERSION="0.1.0"',
                  f"-DOMIPET_DIAGNOSTICS={debug}", f"-DOMIPET_LED_TEST_TIMER={debug}",
-                 "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
+                 "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
                  "-I" + path(native), "-I" + path(native / "mock_idf"), "-I" + path(includes), "-I" + path(cjson),
                  path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/monitor_light_profiles.cpp"),
                  path(repository / "Firmware/src/device_protocol_envelope.cpp"),
@@ -193,7 +193,7 @@ def main():
             executable = path(output / f"led_cutoff_native_{timer}")
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-O1", *sanitizer,
                  "-DOMIPET_PCB1=1", "-DOMIPET_PCB1_DAILY=1", f"-DOMIPET_LED_TEST_TIMER={timer}",
-                 "-DOMIPET_RAINBOW_TEST=1", "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
+                 "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
                  "-I" + path(native), "-I" + path(includes), path(native / "led_cutoff_native.cpp"),
                  path(repository / "Firmware/src/led_controller.cpp"), "-o", executable])
             cutoff_results.append(run([executable]).stdout)
