@@ -102,4 +102,12 @@ int main() {
   expect(monitor, 3.57F);
   std::puts("PASS battery unfiltered build retains five-sample mean");
 #endif
+  //  到期边界采样失败，下一毫秒即使无需采样也应通知一次失效 / After a failed read at the deadline, report expiry once on the next tick without sampling
+  nowMs += 120000;
+  samples.assign(15, 0);
+  assert(!monitor.update() && samples.empty() && monitor.measurement().valid);
+  ++nowMs;
+  assert(monitor.update() && !monitor.measurement().valid);
+  assert(!monitor.update());
+  std::puts("PASS battery expires once between scheduled reads");
 }

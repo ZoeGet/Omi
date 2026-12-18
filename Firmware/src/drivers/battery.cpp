@@ -48,24 +48,15 @@ bool BatteryMonitor::update(bool force) {
     return false;
   }
   const uint32_t nowMs = millis();
-  //  限制采样频率，并在长期失败后标记旧结果失效 / Limit sampling frequency and invalidate an old result after prolonged failure
-  if (!force && nowMs - lastAttemptMs_ < kSampleIntervalMs) {
-    if (measurement_.valid && nowMs - measurement_.timestampMs > kStaleIntervalMs) {
-      measurement_.valid = false;
-      return true;
-    }
-    return false;
-  }
-  lastAttemptMs_ = nowMs;
+  const bool due = force || nowMs - lastAttemptMs_ >= kSampleIntervalMs;
+  if (due) lastAttemptMs_ = nowMs;
   float voltageV = 0.0F;
-  //  ADC2 被 Wi-Fi 占用时可能失败；失败值不能当作零伏 / ADC2 may be unavailable while Wi-Fi uses it; failure must not become zero volts
-  if (!readVoltage(voltageV)) {
-    measurement_.lastReadSucceeded = false;
-    if (measurement_.valid && nowMs - measurement_.timestampMs > kStaleIntervalMs) {
-      measurement_.valid = false;
-      return true;
-    }
-    return false;
+  //  未到采样时间也要检查过期，只有实际读取失败才中断滤波 / Check expiry even between samples. Only a failed read breaks the filter history.
+  if (!due || !readVoltage(voltageV)) {
+    if (due) measurement_.lastReadSucceeded = false;
+    if (!measurement_.valid || nowMs - measurement_.timestampMs <= kStaleIntervalMs) return false;
+    measurement_.valid = false;
+    return true;
   }
 #if OMI_BATTERY_FILTER
   //  仅平均连续成功的两轮，启动、失败或过期后直接采用新值 / Average consecutive good batches only, starting fresh after boot, failure or expiry
