@@ -148,6 +148,14 @@ python Tools/DeviceBridge/demo.py --max-json-bytes 4096 --max-sessions 16 --leas
 
 模拟器示例使用 1000 ms 租约。原生检查 `tests/run_firmware_native.py` 需指定本机 cJSON 源码目录，Windows 还需指定 WSL 发行版。PCB_1 的[固件构建命令](../../Firmware/README.md#选择固件与烧录)适用于两个环境。
 
+### USB 实机检查
+
+本目录下的 `verify_*.py` 会向设备发送模拟任务，可能点亮灯带。运行前请断开桌面端连接，使用 `--help` 查看所需参数。
+
+- `verify_challenge.py` 检查设备能否拒绝缺少心跳序号或重复使用旧序号的任务。
+- `verify_lights.py` 检查运行、等待、空闲三种灯效和切回本地的日志。加上 `--check-lease` 后，还会单独检查通信超时后的灯光状态。当前固件会关灯，旧固件按握手声明的策略检查。灯效和亮度仍需目视确认。
+- `verify_usb.py` 和 `verify_fallback.py` 用于未启用心跳挑战的协议测试固件。
+
 ## 隐私与配对
 
 传输使用连接内别名和状态，任务卡包含可识读的标题位图。配对码仅在设备端主动打开配对页时显示。设备凭据存放在未加密的 NVS 分区。请保护设备、Flash 备份、配对密钥、日志和本机报告。

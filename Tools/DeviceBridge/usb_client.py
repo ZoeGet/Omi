@@ -27,6 +27,14 @@ class UsbClient:
             self.host = None
             raise ProtocolError("partial-write-reconnect-required")
 
+    def _decode(self, data):
+        if self.on_bytes:
+            self.on_bytes(data)
+        messages, issues = self.decoder.feed(data)
+        self.diagnostics["decodedMessages"] += len(messages)
+        self.diagnostics["decodeIssues"] += len(issues)
+        self.messages.extend(messages)
+
     def _receive(self, deadline, predicate):
         while self.clock() < deadline:
             while self.messages:
@@ -37,12 +45,7 @@ class UsbClient:
             waiting = getattr(self.stream, "in_waiting", 4096)
             data = self.stream.read(min(4096, max(1, waiting)))
             if data:
-                if self.on_bytes:
-                    self.on_bytes(data)
-                messages, issues = self.decoder.feed(data)
-                self.diagnostics["decodedMessages"] += len(messages)
-                self.diagnostics["decodeIssues"] += len(issues)
-                self.messages.extend(messages)
+                self._decode(data)
         raise TimeoutError("USB reply timeout")
 
     def _latest_buffered_welcome(self, welcome):
@@ -54,12 +57,7 @@ class UsbClient:
             data = self.stream.read(min(remaining, waiting))
             if not data:
                 break
-            if self.on_bytes:
-                self.on_bytes(data)
-            messages, issues = self.decoder.feed(data)
-            self.diagnostics["decodedMessages"] += len(messages)
-            self.diagnostics["decodeIssues"] += len(issues)
-            self.messages.extend(messages)
+            self._decode(data)
             remaining -= len(data)
         for item in self.messages:
             if item["type"] == "welcome":

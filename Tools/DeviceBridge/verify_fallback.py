@@ -1,18 +1,6 @@
-import argparse
-from datetime import datetime, timezone
-import json
-from pathlib import Path
 import time
 
-from protocol import Limits
-from bridge import Health
-from usb_client import UsbClient
-
-
-def snapshot(revision, validity_ms):
-    return dict(revision=revision, validForMs=validity_ms, sourceLiveness="unverified",
-                overallStatus="working", sessions=[dict(id="s1", observed="working",
-                                                       display="working", host="running")])
+from verify_usb import probe_parser, run_probe, snapshot
 
 
 def run(client, budget_ms, *, clock=time.monotonic):
@@ -46,58 +34,8 @@ def run(client, budget_ms, *, clock=time.monotonic):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Verify USB lease fallback without physical LED control")
-    parser.add_argument("--port", required=True)
-    parser.add_argument("--max-json-bytes", type=int, required=True)
-    parser.add_argument("--max-sessions", type=int, required=True)
-    parser.add_argument("--timeout-seconds", type=float, required=True)
-    parser.add_argument("--retries", type=int, required=True)
-    parser.add_argument("--observation-budget-ms", type=int, required=True)
-    parser.add_argument("--report", type=Path, required=True)
-    parser.add_argument("--log", type=Path, required=True)
-    args = parser.parse_args()
-    if args.observation_budget_ms <= 0:
-        parser.error("Observation budget must be positive")
-    import serial
-    stream = serial.Serial()
-    stream.port, stream.baudrate = args.port, 115200
-    stream.dtr = stream.rts = False
-    stream.timeout = min(args.timeout_seconds, 0.1)
-    stream.write_timeout = args.timeout_seconds
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.log.parent.mkdir(parents=True, exist_ok=True)
-    report = dict(startedAtUtc=datetime.now(timezone.utc).isoformat(), port=args.port,
-                  syntheticStatesOnly=True, physicalLedControl=False)
-    with args.log.open("xb") as trace:
-        client = UsbClient(stream, Limits(args.max_json_bytes, args.max_sessions),
-                           timeout_seconds=args.timeout_seconds, retries=args.retries,
-                           on_bytes=lambda data: (trace.write(data), trace.flush()))
-        try:
-            stream.open()
-            report.update(run(client, args.observation_budget_ms))
-            trace.flush()
-            raw = args.log.read_bytes()
-            health = Health(4096)
-            health.feed(raw)
-            report["health"] = health.report
-            report["result"] = "pass" if health.healthy else "incomplete"
-        except Exception as error:
-            report.update(result="fail", errorType=type(error).__name__)
-            raise
-        finally:
-            if client.host is not None and not report.get("releaseConfirmed"):
-                try:
-                    if client.host.pending is not None or client.host.invalidated:
-                        client.connect()
-                    client.release()
-                except Exception:
-                    pass
-            if stream.is_open:
-                stream.close()
-            report["finishedAtUtc"] = datetime.now(timezone.utc).isoformat()
-            args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report["result"] == "pass" else 1
+    parser = probe_parser("Verify USB lease fallback on firmware without a freshness challenge. Snapshots can light the LEDs.")
+    return run_probe(parser, lambda client, args, _: run(client, args.observation_budget_ms))
 
 
 if __name__ == "__main__":
