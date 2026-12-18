@@ -65,35 +65,35 @@ if __name__ == "__main__":
     config["env:esp32-s3-devkitc-1"] = project["env"]
     settings = config["env:esp32-s3-devkitc-1"]
     flags = settings["build_flags"]
-    flags += "\n-DOMIPET_PROTOCOL_EXPERIMENT=1"
-    flags += "\n-DOMIPET_PROTOCOL_MAX_JSON_BYTES=" + str(args.max_json_bytes)
-    flags += "\n-DOMIPET_PROTOCOL_RX_BYTES_PER_LOOP=" + str(args.rx_bytes_per_loop)
-    flags += "\n-DOMIPET_PROTOCOL_MAX_JSON_DEPTH=" + str(args.max_json_depth)
+    flags += "\n-DOMI_PROTOCOL_EXPERIMENT=1"
+    flags += "\n-DOMI_PROTOCOL_MAX_JSON_BYTES=" + str(args.max_json_bytes)
+    flags += "\n-DOMI_PROTOCOL_RX_BYTES_PER_LOOP=" + str(args.rx_bytes_per_loop)
+    flags += "\n-DOMI_PROTOCOL_MAX_JSON_DEPTH=" + str(args.max_json_depth)
     if args.usb:
-        flags += "\n-DOMIPET_PROTOCOL_USB=1"
-        flags += "\n-DOMIPET_PROTOCOL_MAX_SESSIONS=" + str(args.max_sessions)
-        flags += "\n-DOMIPET_PROTOCOL_LEASE_MS=" + str(args.lease_ms)
-        flags += "\n-DOMIPET_PROTOCOL_TX_BUFFER_BYTES=" + str(args.tx_buffer_bytes)
-        flags += "\n-DOMIPET_PROTOCOL_WRITE_WAIT_MS=" + str(args.write_wait_ms)
+        flags += "\n-DOMI_PROTOCOL_USB=1"
+        flags += "\n-DOMI_PROTOCOL_MAX_SESSIONS=" + str(args.max_sessions)
+        flags += "\n-DOMI_PROTOCOL_LEASE_MS=" + str(args.lease_ms)
+        flags += "\n-DOMI_PROTOCOL_TX_BUFFER_BYTES=" + str(args.tx_buffer_bytes)
+        flags += "\n-DOMI_PROTOCOL_WRITE_WAIT_MS=" + str(args.write_wait_ms)
         if args.link_grace_ms is not None:
-            flags += "\n-DOMIPET_PROTOCOL_LINK_GRACE_MS=" + str(args.link_grace_ms)
+            flags += "\n-DOMI_PROTOCOL_LINK_GRACE_MS=" + str(args.link_grace_ms)
         if args.freshness_challenge:
-            flags += "\n-DOMIPET_PROTOCOL_FRESHNESS_CHALLENGE=1"
+            flags += "\n-DOMI_PROTOCOL_FRESHNESS_CHALLENGE=1"
         if args.monitor_lights:
-            flags += "\n-DOMIPET_MONITOR_LIGHTS=1"
+            flags += "\n-DOMI_MONITOR_LIGHTS=1"
         if args.monitor_green_off:
-            flags += "\n-DOMIPET_MONITOR_GREEN_OFF=1"
+            flags += "\n-DOMI_MONITOR_GREEN_OFF=1"
         if args.desktop_control:
-            flags += "\n-DOMIPET_DESKTOP_CONTROL=1"
+            flags += "\n-DOMI_DESKTOP_CONTROL=1"
     if args.sof_reset_fix:
         settings["extra_scripts"] = project["env:omi"]["extra_scripts"]
         settings["custom_usb_patch"] = "sof"
     if args.wireless_pairing:
         if output.is_relative_to(build):
             parser.error("Keep wireless configuration files outside the disposable build directory")
-        flags += "\n-DOMIPET_WIFI_PAIRING=1\n-DCONFIG_MBEDTLS_ECJPAKE_C=1\n-DCONFIG_MBEDTLS_HKDF_C=1"
+        flags += "\n-DOMI_WIFI_PAIRING=1\n-DCONFIG_MBEDTLS_ECJPAKE_C=1\n-DCONFIG_MBEDTLS_HKDF_C=1"
     if args.wireless_control:
-        flags += "\n-DOMIPET_WIFI_CONTROL=1"
+        flags += "\n-DOMI_WIFI_CONTROL=1"
     settings["build_flags"] = flags
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as stream:

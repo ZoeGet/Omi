@@ -1,6 +1,6 @@
-#include "led_controller.h"
+#include "drivers/led.h"
 #include <driver/rmt.h>
-#if OMIPET_LED_TEST_TIMER
+#if OMI_LED_TEST_TIMER
 #include <freertos/semphr.h>
 #endif
 
@@ -9,13 +9,13 @@
 #include <cstdio>
 #include <cstring>
 
-using namespace OmiPetLed;
+using namespace Omi::LED;
 FakeSerial Serial;
 static uint32_t nowMs = 100;
 uint32_t millis() { return nowMs; }
 static int peak = -1;
 static bool failWrite = false;
-#if OMIPET_LED_TEST_TIMER
+#if OMI_LED_TEST_TIMER
 static void (*worker)(void*) = nullptr;
 static bool failStart = false;
 static bool waiting = false;
@@ -40,7 +40,7 @@ int rmt_write_items(int, const rmt_item32_t* frame, int count, bool) {
   return failWrite ? -1 : ESP_OK;
 }
 
-#if OMIPET_LED_TEST_TIMER
+#if OMI_LED_TEST_TIMER
 int xTaskCreate(void (*task)(void*), const char*, int, void*, int, void*) {
   worker = task;
   return failStart ? 0 : pdPASS;
@@ -88,7 +88,7 @@ int main() {
   assert(peak == 0 && strip.brightness() == 32);
   int32_t remaining = 0;
   assert(readLightTimer(remaining) && remaining == -1);
-#if OMIPET_LED_TEST_TIMER
+#if OMI_LED_TEST_TIMER
   assert(Serial.output.find("limit_ms=600000") != std::string::npos);
   auto lock = xSemaphoreCreateMutex();
   xSemaphoreTake(lock, portMAX_DELAY);

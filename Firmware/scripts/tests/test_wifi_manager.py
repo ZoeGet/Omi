@@ -55,8 +55,8 @@ struct WiFiManager {
 };
 """
 MAIN = r"""
-#include "wifi_manager.cpp"
-using OmiPetNetwork::WifiManagerService;
+#include "network/wifi.cpp"
+using Omi::Network::WifiManagerService;
 void success(WifiManagerService& m,const char* s,const char* p="pw"){
  WiFi.name=s;WiFi.pass=p;WiFi.state=3;m.update();
  WiFi.state=0;m.update();

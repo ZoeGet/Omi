@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <stdexcept>
-namespace OmiPetDisplay {
+namespace Omi { namespace LCD {
 constexpr uint16_t kPanelWidth = 142, kPanelHeight = 428;
 class Display {
  public:
@@ -46,4 +46,4 @@ class Display {
   }
 };
 extern Display lcd;
-}
+} }  //  LCD 模块 / Omi::LCD namespace

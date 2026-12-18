@@ -1,5 +1,5 @@
-#include "battery_monitor.h"
-#include "omi_pet_ui.h"
+#include "drivers/battery.h"
+#include "display/ui.h"
 #include "NV3007_Display.h"
 #include <array>
 #include <cassert>
@@ -7,22 +7,22 @@
 #include <cstdio>
 #include <cstring>
 
-namespace OmiPetDisplay { Display lcd; }
+namespace Omi { namespace LCD { Display lcd; } }
 
 using Frame = std::array<uint16_t, 428 * 142>;
 Frame frame() {
   Frame result;
-  std::copy_n(OmiPetDisplay::lcd.pixels, result.size(), result.begin());
+  std::copy_n(Omi::LCD::lcd.pixels, result.size(), result.begin());
   return result;
 }
 
 void settle() {
-  for (unsigned i = 0; i < 24; ++i) OmiPetUi::update();
+  for (unsigned i = 0; i < 24; ++i) Omi::UI::update();
 }
 
 int main() {
-  using namespace OmiPetBattery;
-  static_assert(kVinPresentNPin == 45 && kChargeStatNPin == 48, "PCB_1 inputs");
+  using namespace Omi::Battery;
+  static_assert(kVinPresentNPin == 45 && kChargeStatNPin == 48, "Unexpected power status pins");
   PowerProbe probe;
   assert(!probe.externalPower() && !probe.chargeIndicated());
   assert(std::strcmp(probe.status(), "unknown") == 0);
@@ -39,18 +39,18 @@ int main() {
     assert(probe.counts[i] == 1);
   }
   for (auto n : probe.counts) assert(n == 1);
-  OmiPetUi::setPowerProbe(false, false, 4.11F);
-  OmiPetUi::setNetworkStatus(true, false, nullptr);
-  OmiPetUi::setBatteryStatus(86, true);
-  OmiPetUi::begin();
+  Omi::UI::setPowerProbe(false, false, 4.11F);
+  Omi::UI::setNetworkStatus(true, false, nullptr);
+  Omi::UI::setBatteryStatus(86, true);
+  Omi::UI::begin();
   for (unsigned page = 0; page < 2; ++page) {
     if (page) {
-      OmiPetUi::togglePage();
+      Omi::UI::togglePage();
       settle();
     }
     for (unsigned i = 1; i <= 4; ++i) {
       const auto old = frame();
-      OmiPetUi::setPowerProbe(i & 2U, i & 1U, (i & 1U) ? NAN : 4.11F);
+      Omi::UI::setPowerProbe(i & 2U, i & 1U, (i & 1U) ? NAN : 4.11F);
       assert(old == frame());
       settle();
       const auto partial = frame();
@@ -64,10 +64,10 @@ int main() {
         else assert(false);
       }
       assert(levels && volts);
-      const unsigned writes = OmiPetDisplay::lcd.writes;
+      const unsigned writes = Omi::LCD::lcd.writes;
       settle();
-      assert(writes == OmiPetDisplay::lcd.writes);
-      OmiPetUi::begin();
+      assert(writes == Omi::LCD::lcd.writes);
+      Omi::UI::begin();
       assert(frame() == partial);
     }
   }

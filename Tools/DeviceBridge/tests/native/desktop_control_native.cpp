@@ -1,11 +1,11 @@
-#include "device_protocol_session.h"
+#include "protocol/session.h"
 #include "cJSON.h"
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
-using namespace OmiPetProtocol;
+using namespace Omi::Protocol;
 
 namespace {
 const char* boot = "11111111111111111111111111111111";

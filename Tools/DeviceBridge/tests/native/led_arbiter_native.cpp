@@ -1,16 +1,16 @@
 #include <cassert>
 #include <cstdio>
-#include "led_arbitration.h"
+#include "lighting/priority.h"
 
-using OmiPetLed::LightArbitrationPolicy;
-using OmiPetLed::LightDecision;
-using OmiPetLed::LightFallback;
-using OmiPetLed::LightOwner;
-using OmiPetLed::MonitorLightStatus;
-using OmiPetLed::MonitorLightRgb;
-using OmiPetLed::arbitrateLight;
-using OmiPetLed::monitorLightRgb;
-using OmiPetProtocol::SessionView;
+using Omi::LED::LightArbitrationPolicy;
+using Omi::LED::LightDecision;
+using Omi::LED::LightFallback;
+using Omi::LED::LightOwner;
+using Omi::LED::MonitorLightStatus;
+using Omi::LED::MonitorLightRgb;
+using Omi::LED::arbitrateLight;
+using Omi::LED::monitorLightRgb;
+using Omi::Protocol::SessionView;
 
 int main() {
   const LightArbitrationPolicy restore{LightFallback::Local, LightFallback::Local};
@@ -49,7 +49,7 @@ int main() {
   std::puts("PASS explicit_fallbacks");
 
   view.displayStatus = "working";
-  assert(arbitrateLight(view, dark, OmiPetProtocol::MonitorOutput::Local).owner == LightOwner::Local);
+  assert(arbitrateLight(view, dark, Omi::Protocol::MonitorOutput::Local).owner == LightOwner::Local);
   view.leaseActive = false;
   assert(arbitrateLight(view, dark).owner == LightOwner::Local);
   view = {"local", "unknown", false, 2, 2};
@@ -57,7 +57,7 @@ int main() {
   std::puts("PASS local_override_and_expiry");
 
   view = {"monitor", "working", true, 4, 4};
-  assert(arbitrateLight(view, restore, OmiPetProtocol::MonitorOutput::Disconnected).owner == LightOwner::Off);
+  assert(arbitrateLight(view, restore, Omi::Protocol::MonitorOutput::Disconnected).owner == LightOwner::Off);
   assert(arbitrateLight(view, restore).owner == LightOwner::Monitor);
   std::puts("PASS disconnect_preempts_active_view");
 

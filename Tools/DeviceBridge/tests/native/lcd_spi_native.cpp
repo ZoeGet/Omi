@@ -3,7 +3,7 @@
 
 int pins[22];
 SPIClass SPI;
-using OmiPetDisplay::Display;
+using Omi::LCD::Display;
 
 static void check(uint32_t hz, int x, int y, int w, int h, const std::vector<uint16_t>& pixels) {
   assert(!SPI.active && SPI.log.size() == 4);

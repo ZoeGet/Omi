@@ -57,7 +57,7 @@ def main():
         nvs_executable = temporary / "pairing_nvs_native"
         mock_include = Path(__file__).resolve().parent / "native/mock_idf"
         nvs_native = Path(__file__).resolve().parent / "native/pairing_nvs_native.cpp"
-        nvs_adapter = repository / "Firmware/src/pairing_nvs_store.cpp"
+        nvs_adapter = repository / "Firmware/src/pairing/credential_store.cpp"
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
              "-I" + native_path(mock_include),
              "-I" + native_path(source / "include"),
@@ -68,7 +68,7 @@ def main():
         output += run([native_path(nvs_executable)], timeout=120)
         tls_executable = temporary / "pairing_tls_native"
         tls_native = Path(__file__).resolve().parent / "native/pairing_tls_native.cpp"
-        tls_source = repository / "Firmware/src/pairing_tls_identity.cpp"
+        tls_source = repository / "Firmware/src/pairing/certificate.cpp"
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
              "-I" + native_path(source / "include"),
              "-I" + native_path(repository / "Firmware/include"),
@@ -79,7 +79,7 @@ def main():
         output += run([native_path(tls_executable)], timeout=120)
         tls_store_executable = temporary / "pairing_tls_store_native"
         tls_store_native = Path(__file__).resolve().parent / "native/pairing_tls_store_native.cpp"
-        tls_store_source = repository / "Firmware/src/pairing_tls_store.cpp"
+        tls_store_source = repository / "Firmware/src/pairing/cert_store.cpp"
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
              "-I" + native_path(mock_include),
              "-I" + native_path(source / "include"),

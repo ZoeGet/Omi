@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(omipet_pairing LANGUAGES C CXX)
+project(omi_pairing LANGUAGES C CXX)
 if(NOT EXISTS "${MBEDTLS_SOURCE}/library/ecjpake.c")
   message(FATAL_ERROR "Supply the audited Mbed TLS 2.28.7 source directory")
 endif()

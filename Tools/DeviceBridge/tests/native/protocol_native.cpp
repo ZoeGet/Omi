@@ -6,15 +6,15 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include "device_protocol_envelope.h"
-#include "device_control.h"
-#include "device_protocol_framer.h"
+#include "protocol/message.h"
+#include "protocol/control.h"
+#include "protocol/transport.h"
 
 FakeSerial Serial;
-using OmiPetProtocol::EnvelopeInfo;
-using OmiPetProtocol::EnvelopeResult;
-using OmiPetProtocol::FeedResult;
-using OmiPetProtocol::SerialFramer;
+using Omi::Protocol::EnvelopeInfo;
+using Omi::Protocol::EnvelopeResult;
+using Omi::Protocol::FeedResult;
+using Omi::Protocol::SerialFramer;
 
 #define REQUIRE(value) do { if (!(value)) throw std::runtime_error(#value); } while (false)
 
@@ -28,15 +28,15 @@ std::string envelope(const std::string& body = "{}", const std::string& type = "
 
 EnvelopeResult inspect(const std::string& text, std::size_t depth = 8) {
   EnvelopeInfo info;
-  return OmiPetProtocol::inspectEnvelope(text.data(), text.size(), depth, info);
+  return Omi::Protocol::inspectEnvelope(text.data(), text.size(), depth, info);
 }
 
 void drain() {
   while (Serial.available()) {
     const std::size_t before = Serial.reads;
-    OmiPetProtocol::pollSerial();
+    Omi::Protocol::pollSerial();
     REQUIRE(Serial.reads > before);
-    REQUIRE(Serial.reads - before <= OMIPET_PROTOCOL_RX_BYTES_PER_LOOP);
+    REQUIRE(Serial.reads - before <= OMI_PROTOCOL_RX_BYTES_PER_LOOP);
   }
 }
 
@@ -98,7 +98,7 @@ void envelopeTypesAndUint32() {
   for (const std::string type : {"hello", "heartbeat", "snapshot", "release"}) {
     EnvelopeInfo info;
     const std::string text = envelope("{}", type);
-    REQUIRE(OmiPetProtocol::inspectEnvelope(text.data(), text.size(), 8, info) == EnvelopeResult::Valid);
+    REQUIRE(Omi::Protocol::inspectEnvelope(text.data(), text.size(), 8, info) == EnvelopeResult::Valid);
     REQUIRE(info.sequence == 1);
   }
   std::string maxSeq = envelope();
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
       for (unsigned char byte : line) REQUIRE(framer.feed(byte) == FeedResult::None);
       REQUIRE(framer.feed('\n') == FeedResult::FrameReady);
       EnvelopeInfo info;
-      REQUIRE(OmiPetProtocol::inspectEnvelope(framer.frame(), framer.frameLength(), 8, info) == EnvelopeResult::Valid);
+      REQUIRE(Omi::Protocol::inspectEnvelope(framer.frame(), framer.frameLength(), 8, info) == EnvelopeResult::Valid);
       ++frames;
     }
     REQUIRE(frames == 4);

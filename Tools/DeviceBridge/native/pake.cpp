@@ -1,4 +1,4 @@
-#include "pairing_exchange.h"
+#include "pairing/exchange.h"
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
 #include <new>
@@ -12,7 +12,7 @@
 struct Peer {
   mbedtls_entropy_context entropy;
   mbedtls_ctr_drbg_context random;
-  OmiPetPairing::PairingExchange exchange;
+  Omi::Pairing::PairingExchange exchange;
   Peer() { mbedtls_entropy_init(&entropy); mbedtls_ctr_drbg_init(&random); }
   ~Peer() { mbedtls_ctr_drbg_free(&random); mbedtls_entropy_free(&entropy); }
 };
@@ -42,5 +42,5 @@ EXPORT int omi_pake_derive(Peer* peer, unsigned char* output) {
 EXPORT void omi_pake_free(Peer* peer) { delete peer; }
 EXPORT int omi_pairing_confirmation(const unsigned char* key, char role, const unsigned char* digest,
                                      const unsigned char* pin, unsigned char* output) {
-  return OmiPetPairing::pairingConfirmation(key, role, digest, pin, output);
+  return Omi::Pairing::pairingConfirmation(key, role, digest, pin, output);
 }

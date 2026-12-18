@@ -42,43 +42,43 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="native-protocol-", dir=repository / "tmp") as directory:
         output = Path(directory)
-        fixture_flags = ["-DOMIPET_PROTOCOL_EXPERIMENT=1", "-DOMIPET_PROTOCOL_MAX_JSON_BYTES=4096",
-                         "-DOMIPET_PROTOCOL_RX_BYTES_PER_LOOP=16", "-DOMIPET_PROTOCOL_MAX_JSON_DEPTH=8"]
+        fixture_flags = ["-DOMI_PROTOCOL_EXPERIMENT=1", "-DOMI_PROTOCOL_MAX_JSON_BYTES=4096",
+                         "-DOMI_PROTOCOL_RX_BYTES_PER_LOOP=16", "-DOMI_PROTOCOL_MAX_JSON_DEPTH=8"]
         check = ["g++", "-std=c++11", "-I" + path(includes), "-fsyntax-only", "-x", "c++", "-"]
-        run(check, source='#include "protocol_experiment_config.h"\nstatic_assert(OMIPET_PROTOCOL_EXPERIMENT == 0, "off");\n')
-        run(check + ["-DOMIPET_PROTOCOL_EXPERIMENT=1"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + fixture_flags + ["-UOMIPET_PROTOCOL_RX_BYTES_PER_LOOP", "-DOMIPET_PROTOCOL_RX_BYTES_PER_LOOP=0"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        usb_flags = fixture_flags + ["-DOMIPET_PROTOCOL_USB=1", "-DOMIPET_PROTOCOL_MAX_SESSIONS=16",
-                                     "-DOMIPET_PROTOCOL_LEASE_MS=1000", "-DOMIPET_PROTOCOL_TX_BUFFER_BYTES=8192",
-                                     "-DOMIPET_PROTOCOL_WRITE_WAIT_MS=1"]
-        run(check + usb_flags, source='#include "protocol_experiment_config.h"\n')
-        run(check + usb_flags + ["-DOMIPET_PROTOCOL_LINK_GRACE_MS=20"],
-            source='#include "protocol_experiment_config.h"\n')
+        run(check, source='#include "protocol/config.h"\nstatic_assert(OMI_PROTOCOL_EXPERIMENT == 0, "off");\n')
+        run(check + ["-DOMI_PROTOCOL_EXPERIMENT=1"],
+            source='#include "protocol/config.h"\n', success=False)
+        run(check + fixture_flags + ["-UOMI_PROTOCOL_RX_BYTES_PER_LOOP", "-DOMI_PROTOCOL_RX_BYTES_PER_LOOP=0"],
+            source='#include "protocol/config.h"\n', success=False)
+        usb_flags = fixture_flags + ["-DOMI_PROTOCOL_USB=1", "-DOMI_PROTOCOL_MAX_SESSIONS=16",
+                                     "-DOMI_PROTOCOL_LEASE_MS=1000", "-DOMI_PROTOCOL_TX_BUFFER_BYTES=8192",
+                                     "-DOMI_PROTOCOL_WRITE_WAIT_MS=1"]
+        run(check + usb_flags, source='#include "protocol/config.h"\n')
+        run(check + usb_flags + ["-DOMI_PROTOCOL_LINK_GRACE_MS=20"],
+            source='#include "protocol/config.h"\n')
         for value in (-1, 1000):
-            run(check + usb_flags + ["-DOMIPET_PROTOCOL_LINK_GRACE_MS=" + str(value)],
-                source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + ["-DOMIPET_PROTOCOL_LINK_GRACE_MS=20"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        challenge_flags = usb_flags + ["-DOMIPET_PROTOCOL_FRESHNESS_CHALLENGE=1"]
-        run(check + challenge_flags, source='#include "protocol_experiment_config.h"\n')
-        run(check + challenge_flags + ["-DOMIPET_MONITOR_LIGHTS=1"],
-            source='#include "protocol_experiment_config.h"\n')
-        run(check + usb_flags + ["-DOMIPET_MONITOR_LIGHTS=1"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + fixture_flags + ["-DOMIPET_PROTOCOL_FRESHNESS_CHALLENGE=1"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + fixture_flags + ["-DOMIPET_PROTOCOL_USB=1"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + usb_flags + ["-UOMIPET_PROTOCOL_TX_BUFFER_BYTES", "-DOMIPET_PROTOCOL_TX_BUFFER_BYTES=256"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
-        run(check + usb_flags + ["-UOMIPET_PROTOCOL_WRITE_WAIT_MS", "-DOMIPET_PROTOCOL_WRITE_WAIT_MS=0"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
+            run(check + usb_flags + ["-DOMI_PROTOCOL_LINK_GRACE_MS=" + str(value)],
+                source='#include "protocol/config.h"\n', success=False)
+        run(check + ["-DOMI_PROTOCOL_LINK_GRACE_MS=20"],
+            source='#include "protocol/config.h"\n', success=False)
+        challenge_flags = usb_flags + ["-DOMI_PROTOCOL_FRESHNESS_CHALLENGE=1"]
+        run(check + challenge_flags, source='#include "protocol/config.h"\n')
+        run(check + challenge_flags + ["-DOMI_MONITOR_LIGHTS=1"],
+            source='#include "protocol/config.h"\n')
+        run(check + usb_flags + ["-DOMI_MONITOR_LIGHTS=1"],
+            source='#include "protocol/config.h"\n', success=False)
+        run(check + fixture_flags + ["-DOMI_PROTOCOL_FRESHNESS_CHALLENGE=1"],
+            source='#include "protocol/config.h"\n', success=False)
+        run(check + fixture_flags + ["-DOMI_PROTOCOL_USB=1"],
+            source='#include "protocol/config.h"\n', success=False)
+        run(check + usb_flags + ["-UOMI_PROTOCOL_TX_BUFFER_BYTES", "-DOMI_PROTOCOL_TX_BUFFER_BYTES=256"],
+            source='#include "protocol/config.h"\n', success=False)
+        run(check + usb_flags + ["-UOMI_PROTOCOL_WRITE_WAIT_MS", "-DOMI_PROTOCOL_WRITE_WAIT_MS=0"],
+            source='#include "protocol/config.h"\n', success=False)
         sanitizer = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(native / "task_ui"), "-I" + path(includes),
-             path(native / "task_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             path(native / "task_ui_native.cpp"), path(repository / "Firmware/src/display/ui.cpp"),
              "-o", path(output / "task_ui_native")])
         task_ui_result = run([path(output / "task_ui_native")])
         lcd = repository / "Firmware/lib/NV3007_Display"
@@ -88,34 +88,34 @@ def main():
              "-o", path(output / "lcd_spi_native")])
         lcd_result = run([path(output / "lcd_spi_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_PROBE=1",
+             "-DOMI_BOARD=1", "-DOMI_POWER_PROBE=1",
              "-I" + path(native / "task_ui"), "-I" + path(includes),
-             path(native / "power_probe_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             path(native / "power_probe_native.cpp"), path(repository / "Firmware/src/display/ui.cpp"),
              "-o", path(output / "power_probe_native")])
         power_result = run([path(output / "power_probe_native")])
         power_ui_tests = []
         for management, weekly in ((0, 0), (1, 0), (1, 1)):
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-                 "-DOMIPET_PCB1=1", "-DOMIPET_POWER_PROBE=1", "-DOMIPET_POWER_UI=1",
-                 f"-DOMIPET_BATTERY_MANAGEMENT={management}", f"-DOMIPET_WEEKLY_QUOTA={weekly}",
+                 "-DOMI_BOARD=1", "-DOMI_POWER_PROBE=1", "-DOMI_POWER_UI=1",
+                 f"-DOMI_BATTERY_MANAGEMENT={management}", f"-DOMI_WEEKLY_QUOTA={weekly}",
                  "-I" + path(native / "task_ui"), "-I" + path(includes),
-                 path(native / "power_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+                 path(native / "power_ui_native.cpp"), path(repository / "Firmware/src/display/ui.cpp"),
                  "-o", path(output / "power_ui_native")])
             power_ui_tests.extend(run([path(output / "power_ui_native")]).stdout.splitlines())
         battery_tests = []
         for enabled, management in ((0, 0), (1, 0), (1, 1)):
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-                 f"-DOMIPET_BATTERY_FILTER={enabled}", f"-DOMIPET_BATTERY_MANAGEMENT={management}",
+                 f"-DOMI_BATTERY_FILTER={enabled}", f"-DOMI_BATTERY_MANAGEMENT={management}",
                  "-I" + path(native / "battery"), "-I" + path(includes),
-                 path(native / "battery_filter_native.cpp"), path(repository / "Firmware/src/battery_monitor.cpp"),
+                 path(native / "battery_filter_native.cpp"), path(repository / "Firmware/src/drivers/battery.cpp"),
                  "-o", path(output / "battery_native")])
             battery_tests.extend(run([path(output / "battery_native")]).stdout.splitlines())
         run(["gcc", "-std=c99", *sanitizer, "-I" + path(cjson), "-c", path(cjson / "cJSON.c"),
              "-o", path(output / "cjson.o")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *fixture_flags,
              "-I" + path(native), "-I" + path(includes), "-I" + path(cjson),
-             path(native / "protocol_native.cpp"), path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/usb_control.cpp"), path(output / "cjson.o"),
+             path(native / "protocol_native.cpp"), path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/usb.cpp"), path(output / "cjson.o"),
              "-o", path(output / "protocol_native")])
         fixture = output / "host-frames.txt"
         snapshot = dict(revision=1, validForMs=0, sourceLiveness="unverified", overallStatus="unknown", sessions=[
@@ -129,54 +129,54 @@ def main():
         write_vectors(session_fixture)
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *fixture_flags,
              "-I" + path(includes), "-I" + path(cjson), path(native / "session_native.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
              "-o", path(output / "session_native")])
         session_result = run([path(output / "session_native"), path(session_fixture)])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *fixture_flags,
              "-I" + path(includes), "-I" + path(cjson), path(native / "transport_native.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
              "-o", path(output / "transport_native")])
         transport_result = run([path(output / "transport_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *challenge_flags,
              "-I" + path(includes), "-I" + path(cjson), path(native / "challenge_native.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
              "-o", path(output / "challenge_native")])
         challenge_result = run([path(output / "challenge_native")])
-        desktop_flags = challenge_flags + ["-DOMIPET_DESKTOP_CONTROL=1"]
-        run(check + desktop_flags, source='#include "protocol_experiment_config.h"\n')
-        run(check + fixture_flags + ["-DOMIPET_DESKTOP_CONTROL=1"],
-            source='#include "protocol_experiment_config.h"\n', success=False)
+        desktop_flags = challenge_flags + ["-DOMI_DESKTOP_CONTROL=1"]
+        run(check + desktop_flags, source='#include "protocol/config.h"\n')
+        run(check + fixture_flags + ["-DOMI_DESKTOP_CONTROL=1"],
+            source='#include "protocol/config.h"\n', success=False)
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *desktop_flags,
              "-I" + path(includes), "-I" + path(cjson), path(native / "desktop_control_native.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
              "-o", path(output / "desktop_control_native")])
         desktop_result = run([path(output / "desktop_control_native")])
-        monitor_policy_flags = desktop_flags + ["-DOMIPET_MONITOR_LIGHTS=1", "-DOMIPET_MONITOR_GREEN_OFF=1"]
+        monitor_policy_flags = desktop_flags + ["-DOMI_MONITOR_LIGHTS=1", "-DOMI_MONITOR_GREEN_OFF=1"]
         profile_results = []
         for debug in (0, 1):
             executable = path(output / f"monitor_profiles_native_{debug}")
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
-                 "-DOMIPET_PCB1_DAILY=1", '-DOMIPET_FIRMWARE_VERSION="0.1.0"',
-                 f"-DOMIPET_DIAGNOSTICS={debug}", f"-DOMIPET_LED_TEST_TIMER={debug}",
-                 "-DOMIPET_LIGHT_READBACK=1", "-DOMIPET_WEEKLY_QUOTA=1",
+                 "-DOMI_DEVICE_APP=1", '-DOMI_FIRMWARE_VERSION="0.1.0"',
+                 f"-DOMI_DIAGNOSTICS={debug}", f"-DOMI_LED_TEST_TIMER={debug}",
+                 "-DOMI_LIGHT_READBACK=1", "-DOMI_WEEKLY_QUOTA=1",
                  "-I" + path(native), "-I" + path(native / "mock_idf"), "-I" + path(includes), "-I" + path(cjson),
-                 path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/monitor_light_profiles.cpp"),
-                 path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-                 path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+                 path(native / "monitor_profiles_native.cpp"), path(repository / "Firmware/src/lighting/profiles.cpp"),
+                 path(repository / "Firmware/src/protocol/message.cpp"),
+                 path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
                  "-o", executable])
             profile_results.append(run([executable]).stdout)
 
         profiles_output = "".join(profile_results)
-        run(check + monitor_policy_flags, source='#include "protocol_experiment_config.h"\n')
-        run(check + desktop_flags + ["-DOMIPET_MONITOR_GREEN_OFF=1"], source='#include "protocol_experiment_config.h"\n', success=False)
+        run(check + monitor_policy_flags, source='#include "protocol/config.h"\n')
+        run(check + desktop_flags + ["-DOMI_MONITOR_GREEN_OFF=1"], source='#include "protocol/config.h"\n', success=False)
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer, *monitor_policy_flags,
              "-I" + path(includes), "-I" + path(cjson), path(native / "monitor_policy_native.cpp"),
-             path(repository / "Firmware/src/device_protocol_envelope.cpp"),
-             path(repository / "Firmware/src/device_protocol_session.cpp"), path(output / "cjson.o"),
+             path(repository / "Firmware/src/protocol/message.cpp"),
+             path(repository / "Firmware/src/protocol/session.cpp"), path(output / "cjson.o"),
              "-o", path(output / "monitor_policy_native")])
         monitor_policy_result = run([path(output / "monitor_policy_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
@@ -185,17 +185,17 @@ def main():
         arbiter_result = run([path(output / "led_arbiter_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
              "-I" + path(native), "-I" + path(includes), path(native / "led_effect_native.cpp"),
-             path(repository / "Firmware/src/led_controller.cpp"),
+             path(repository / "Firmware/src/drivers/led.cpp"),
              "-o", path(output / "led_effect_native")])
         effect_result = run([path(output / "led_effect_native")])
         cutoff_results = []
         for timer in (0, 1):
             executable = path(output / f"led_cutoff_native_{timer}")
             run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-O1", *sanitizer,
-                 "-DOMIPET_PCB1=1", "-DOMIPET_PCB1_DAILY=1", f"-DOMIPET_LED_TEST_TIMER={timer}",
-                 "-DOMIPET_LIGHT_READBACK=1", "-I" + path(native / "pcb1"),
+                 "-DOMI_BOARD=1", "-DOMI_DEVICE_APP=1", f"-DOMI_LED_TEST_TIMER={timer}",
+                 "-DOMI_LIGHT_READBACK=1", "-I" + path(native / "led_rmt"),
                  "-I" + path(native), "-I" + path(includes), path(native / "led_cutoff_native.cpp"),
-                 path(repository / "Firmware/src/led_controller.cpp"), "-o", executable])
+                 path(repository / "Firmware/src/drivers/led.cpp"), "-o", executable])
             cutoff_results.append(run([executable]).stdout)
         cutoff_output = "".join(cutoff_results)
 
@@ -204,16 +204,16 @@ def main():
              "-o", path(output / "pairing_window_native")])
         pairing_result = run([path(output / "pairing_window_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_UI=1", "-DOMIPET_PCB1_WIRELESS=1",
+             "-DOMI_BOARD=1", "-DOMI_POWER_UI=1", "-DOMI_PAIRING_UI=1",
              "-I" + path(native / "task_ui"), "-I" + path(includes),
-             path(native / "pairing_button_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             path(native / "pairing_button_native.cpp"), path(repository / "Firmware/src/display/ui.cpp"),
              "-o", path(output / "pairing_button_native")])
         button_result = run([path(output / "pairing_button_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,
-             "-DOMIPET_PCB1=1", "-DOMIPET_POWER_UI=1", "-DOMIPET_PCB1_WIRELESS=1",
-             "-DOMIPET_PCB1_DAILY=1", "-DOMIPET_WEEKLY_QUOTA=1",
+             "-DOMI_BOARD=1", "-DOMI_POWER_UI=1", "-DOMI_PAIRING_UI=1",
+             "-DOMI_DEVICE_APP=1", "-DOMI_WEEKLY_QUOTA=1",
              "-I" + path(native / "task_ui"), "-I" + path(includes),
-             path(native / "orange_ui_native.cpp"), path(repository / "Firmware/src/omi_pet_ui.cpp"),
+             path(native / "orange_ui_native.cpp"), path(repository / "Firmware/src/display/ui.cpp"),
              "-o", path(output / "orange_ui_native")])
         orange_result = run([path(output / "orange_ui_native")])
         run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *sanitizer,

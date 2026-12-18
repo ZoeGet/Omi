@@ -395,9 +395,9 @@ class WirelessPairingTests(unittest.TestCase):
         self.assertFalse(output.is_relative_to(build))
         self.assertFalse(output.with_suffix(".defaults").exists())
         flags = settings["build_flags"].split()
-        for flag in ("OMIPET_WIFI_PAIRING", "CONFIG_MBEDTLS_ECJPAKE_C", "CONFIG_MBEDTLS_HKDF_C"):
+        for flag in ("OMI_WIFI_PAIRING", "CONFIG_MBEDTLS_ECJPAKE_C", "CONFIG_MBEDTLS_HKDF_C"):
             self.assertIn(f"-D{flag}=1", flags)
-        self.assertNotIn("-DOMIPET_WIFI_CONTROL=1", flags)
+        self.assertNotIn("-DOMI_WIFI_CONTROL=1", flags)
 
 
 if __name__ == "__main__":

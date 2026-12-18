@@ -1,48 +1,48 @@
-#include "monitor_transport_arbiter.h"
-#include "led_arbitration.h"
+#include "protocol/control.h"
+#include "lighting/priority.h"
 
 #include <cassert>
 #include <cstdio>
 
-using OmiPetProtocol::MonitorTransport;
-using OmiPetProtocol::SessionView;
+using Omi::Protocol::MonitorTransport;
+using Omi::Protocol::SessionView;
 
 int main() {
   SessionView usb{"monitor", "working", true, 1, 1};
   SessionView wifi{"monitor", "waitingApproval", true, 1, 1};
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::Usb);
   usb.displayStatus = "unknown";
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::Usb);
-  const OmiPetLed::LightArbitrationPolicy restore{
-      OmiPetLed::LightFallback::Local, OmiPetLed::LightFallback::Local};
-  assert(OmiPetLed::arbitrateLight(usb, restore).owner ==
-         OmiPetLed::LightOwner::Local);
+  const Omi::LED::LightArbitrationPolicy restore{
+      Omi::LED::LightFallback::Local, Omi::LED::LightFallback::Local};
+  assert(Omi::LED::arbitrateLight(usb, restore).owner ==
+         Omi::LED::LightOwner::Local);
   std::puts("PASS active_usb_blocks_wifi_even_when_usb_status_unknown");
 
   usb = {"local", "unknown", false, 2, 2};
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::Wifi);
-  assert(OmiPetLed::arbitrateLight(wifi, restore).status ==
-         OmiPetLed::MonitorLightStatus::WaitingApproval);
-  assert(OmiPetLed::arbitrateLight(wifi, restore, OmiPetProtocol::MonitorOutput::Local).owner ==
-         OmiPetLed::LightOwner::Local);
+  assert(Omi::LED::arbitrateLight(wifi, restore).status ==
+         Omi::LED::MonitorLightStatus::WaitingApproval);
+  assert(Omi::LED::arbitrateLight(wifi, restore, Omi::Protocol::MonitorOutput::Local).owner ==
+         Omi::LED::LightOwner::Local);
   std::puts("PASS usb_exit_promotes_authenticated_wifi_until_local_selection");
 
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, false) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, false) ==
          MonitorTransport::None);
   wifi.leaseActive = false;
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::None);
   std::puts("PASS unauthenticated_or_expired_wifi_never_controls");
 
   wifi = {"monitor", "idle", true, 3, 3};
   usb = {"monitor", "working", true, 3, 3};
-  assert(OmiPetProtocol::selectMonitorTransport(usb, wifi, true) ==
+  assert(Omi::Protocol::selectMonitorTransport(usb, wifi, true) ==
          MonitorTransport::Usb);
   std::puts("PASS usb_reconnect_preempts_wifi");
-  OmiPetProtocol::MonitorTransportSelection selection;
+  Omi::Protocol::MonitorTransportSelection selection;
   assert(selection.select(usb, wifi, true) == MonitorTransport::Usb);
   usb.leaseActive = false;
   assert(selection.select(usb, wifi, true) == MonitorTransport::Wifi);

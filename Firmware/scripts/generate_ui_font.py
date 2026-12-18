@@ -52,21 +52,21 @@ def generate(font_path):
     lines = ['#pragma once', '#include <cstdint>', '',
              '//  生成的 Omi UI 字模，源字体及许可见 assets/fonts / Generated Omi UI glyphs; source and license in assets/fonts',
              '//  使用 generate_ui_font.py 重建，4 位覆盖率按行高半字节优先 / Rebuild with generate_ui_font.py; row-major 4-bit coverage, high nibble first',
-             'namespace OmiPetUiFont {',
+             'namespace Omi { namespace Font {',
              'struct Glyph { uint32_t codepoint, offset; uint8_t size, width, height, advance; int8_t left, top; };',
              'constexpr uint8_t kPixels[] = {']
     lines.extend('  ' + ', '.join(f'0x{n:02x}' for n in data[i:i + 24]) + ','
                  for i in range(0, len(data), 24))
     lines += ['};', 'constexpr Glyph kGlyphs[] = {']
     lines.extend('  {' + ', '.join(str(n) for n in glyph) + '},' for glyph in glyphs)
-    lines += ['};', '}  //  字模命名空间 / Glyph namespace', '']
+    lines += ['};', '} }  //  字模命名空间 / Omi::Font namespace', '']
     return '\n'.join(lines), len(data), len(glyphs)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='生成离线 UI 字模 / Generate offline UI glyphs')
     parser.add_argument('font', type=Path)
-    parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[1] / 'include/omi_ui_font.h')
+    parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[1] / 'include/display/font.h')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     result, byte_count, glyph_count = generate(args.font)

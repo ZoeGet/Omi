@@ -1,13 +1,13 @@
-#include "omi_pet_ui.h"
+#include "display/ui.h"
 #include "NV3007_Display.h"
 #include <array>
 #include <cassert>
 #include <cstdio>
 
-namespace OmiPetDisplay { Display lcd; }
+namespace Omi { namespace LCD { Display lcd; } }
 
 using Frame = std::array<uint16_t, 428 * 142>;
-using OmiPetDisplay::lcd;
+using Omi::LCD::lcd;
 
 Frame frame() {
   Frame copy;
@@ -17,7 +17,7 @@ Frame frame() {
 
 void checkPartial(const Frame& before, int left, int right) {
   const unsigned writes = lcd.bitmaps;
-  OmiPetUi::update();
+  Omi::UI::update();
   assert(lcd.bitmaps == writes + 1);
   const auto partial = frame();
   assert(partial != before);
@@ -26,9 +26,9 @@ void checkPartial(const Frame& before, int left, int right) {
     const int x = i % 428, y = i / 428;
     assert(x >= left && x < right && y >= 4 && y < 23);
   }
-  OmiPetUi::update();
+  Omi::UI::update();
   assert(lcd.bitmaps == writes + 1);
-  OmiPetUi::begin();
+  Omi::UI::begin();
   assert(frame() == partial);
 }
 
@@ -45,7 +45,7 @@ void checkBolt(int percentX) {
 }
 
 int main() {
-  using namespace OmiPetUi;
+  using namespace Omi::UI;
   const auto background = lcd.color565(8, 12, 17);
   setNetworkStatus(true, false, nullptr);
   setBatteryStatus(3, true);
@@ -69,7 +69,7 @@ int main() {
       unsigned digits = 0;
       for (int y = 4; y < 23; ++y) {
         for (int x = percentX; x < 360; ++x) digits += lcd.pixels[y * 428 + x] != background;
-        if (!page || !OMIPET_WEEKLY_QUOTA)
+        if (!page || !OMI_WEEKLY_QUOTA)
           for (int x = 183; x < 241; ++x) assert(lcd.pixels[y * 428 + x] == background);
       }
       assert(digits > 0);
@@ -79,8 +79,8 @@ int main() {
     checkPartial(plugged, 339, 349);
     assert(frame() == unplugged);
   }
-#if OMIPET_WEEKLY_QUOTA
-  OmiPetProtocol::TaskScreen tasks;
+#if OMI_WEEKLY_QUOTA
+  Omi::Protocol::TaskScreen tasks;
   tasks.available = true;
   tasks.active = 4;
   for (auto& card : tasks.cards) card.used = true;
@@ -122,7 +122,7 @@ int main() {
   for (unsigned i = 0; i < 12; ++i) update();
   for (int y = 4; y < 23; ++y)
     for (int x = 183; x < 241; ++x) assert(lcd.pixels[y * 428 + x] == background);
-#if OMIPET_BATTERY_MANAGEMENT
+#if OMI_BATTERY_MANAGEMENT
   std::puts("PASS percentage only on both pages, no voltage or placeholder after switching");
 #else
   std::puts("PASS power UI bolt, 3px gap, percentage, invalid reading and partial redraw on both pages");

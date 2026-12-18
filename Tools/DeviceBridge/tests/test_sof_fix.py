@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Firmware/scripts")
 from usb_sof_fix import EXPECTED_SHA256, OLD_BLOCK, NEW_BLOCK, patch_source, tick_function
 
 
-class Pcb1ConfigurationTests(unittest.TestCase):
+class FirmwareConfigurationTests(unittest.TestCase):
     def test_only_debug_enables_serial_diagnostics_and_led_timer(self):
         config = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";",))
         config.read(Path(__file__).resolve().parents[3] / "Firmware/platformio.ini", encoding="utf-8")
@@ -21,27 +21,27 @@ class Pcb1ConfigurationTests(unittest.TestCase):
         self.assertEqual(set(debug), {"extends", "build_flags"})
         self.assertEqual(debug["extends"], "env:omi")
         self.assertEqual(debug["build_flags"].split(),
-                         ["${env:omi.build_flags}", "-DOMIPET_DIAGNOSTICS=1", "-DOMIPET_LED_TEST_TIMER=1"])
+                         ["${env:omi.build_flags}", "-DOMI_DIAGNOSTICS=1", "-DOMI_LED_TEST_TIMER=1"])
         self.assertEqual(config["env"]["framework"], "arduino")
         self.assertEqual(config["env"]["board_build.f_cpu"], "160000000L")
         self.assertEqual(production["extra_scripts"], "pre:scripts/usb_sof_fix.py")
         self.assertEqual(production["custom_usb_patch"], "sof_tx")
         for section in (config["env"], production):
-            self.assertNotIn("OMIPET_DIAGNOSTICS", section["build_flags"])
-            self.assertNotIn("OMIPET_LED_TEST_TIMER", section["build_flags"])
-        self.assertIn("-DOMIPET_PROTOCOL_USB=1", production["build_flags"].split())
-        self.assertIn("-DOMIPET_MONITOR_GREEN_OFF=1", production["build_flags"].split())
+            self.assertNotIn("OMI_DIAGNOSTICS", section["build_flags"])
+            self.assertNotIn("OMI_LED_TEST_TIMER", section["build_flags"])
+        self.assertIn("-DOMI_PROTOCOL_USB=1", production["build_flags"].split())
+        self.assertIn("-DOMI_MONITOR_GREEN_OFF=1", production["build_flags"].split())
         args = production["build_flags"].split()
-        for flag in ("PCB1", "PCB1_DAILY", "BATTERY_FILTER",
+        for flag in ("BOARD", "DEVICE_APP", "BATTERY_FILTER",
                      "POWER_UI",
-                     "BATTERY_MANAGEMENT", "PCB1_WIRELESS", "WIFI_PAIRING", "WIFI_CONTROL",
+                     "BATTERY_MANAGEMENT", "PAIRING_UI", "WIFI_PAIRING", "WIFI_CONTROL",
                      "LIGHT_READBACK", "WEEKLY_QUOTA", "AHT20_ENCLOSURE"):
-            self.assertIn(f"-DOMIPET_{flag}=1", args)
+            self.assertIn(f"-DOMI_{flag}=1", args)
         for primitive in ("ECJPAKE", "HKDF"):
             self.assertIn(f"-DCONFIG_MBEDTLS_{primitive}_C=1", args)
         for flag in ("RAINBOW_TEST", "NETWORK_TASK_TEST", "POWER_PROBE",
                      "BOOT_RAINBOW_10MIN", "RMT_BLACK", "OFFLINE_LED_TEST", "AHT20_NO_OFFSETS"):
-            self.assertNotIn(f"-DOMIPET_{flag}=1", args)
+            self.assertNotIn(f"-DOMI_{flag}=1", args)
 
 class SofFixTests(unittest.TestCase):
     @classmethod
@@ -122,8 +122,8 @@ class SofFixTests(unittest.TestCase):
                 options = config["env:esp32-s3-devkitc-1"]
                 self.assertEqual(options["framework"], "arduino")
                 self.assertEqual("extra_scripts" in options, enabled)
-                self.assertNotIn("OMIPET_MONITOR_LIGHTS", options["build_flags"])
-                self.assertNotIn("OMIPET_DIAGNOSTICS", options["build_flags"])
+                self.assertNotIn("OMI_MONITOR_LIGHTS", options["build_flags"])
+                self.assertNotIn("OMI_DIAGNOSTICS", options["build_flags"])
                 self.assertEqual("custom_usb_patch" in options, enabled)
                 if enabled:
                     self.assertEqual(options["extra_scripts"], "pre:scripts/usb_sof_fix.py")
@@ -148,7 +148,7 @@ class SofFixTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stderr)
                 if expected == 0:
                     flags = output.read_text(encoding="utf-8")
-                    self.assertEqual("-DOMIPET_PROTOCOL_LINK_GRACE_MS=" in flags, grace is not None)
+                    self.assertEqual("-DOMI_PROTOCOL_LINK_GRACE_MS=" in flags, grace is not None)
                 else:
                     self.assertFalse(output.exists())
 

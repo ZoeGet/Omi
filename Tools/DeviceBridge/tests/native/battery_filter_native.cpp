@@ -1,10 +1,10 @@
-#include "battery_monitor.h"
+#include "drivers/battery.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <deque>
 
-using OmiPetBattery::BatteryMonitor;
+using Omi::Battery::BatteryMonitor;
 static uint32_t nowMs = 0;
 static std::deque<uint32_t> samples;
 uint32_t millis() { return nowMs; }
@@ -28,7 +28,7 @@ int main() {
   monitor.begin();
   expect(monitor, 3.37F);
   assert(monitor.measurement().percent == 2);
-#if OMIPET_BATTERY_MANAGEMENT
+#if OMI_BATTERY_MANAGEMENT
   assert(monitor.measurement().adcMv == 2022 && monitor.measurement().batchMv == 3370);
   assert(monitor.measurement().sampleCount == 5);
 #endif
@@ -37,7 +37,7 @@ int main() {
   ++nowMs;
   samples = {2022, 2022, 2022, 2022, 2622};
   assert(monitor.update());
-#if OMIPET_BATTERY_FILTER
+#if OMI_BATTERY_FILTER
   expect(monitor, 3.37F);
   samples = {1422, 2022, 2022, 2022, 2022};
   assert(monitor.update(true));
@@ -81,7 +81,7 @@ int main() {
   expect(monitor, 3.30F);
   assert(monitor.measurement().percent == 0);
   std::puts("PASS battery partial batches, failed read, stale expiry, recovery and zero point");
-#if OMIPET_BATTERY_MANAGEMENT
+#if OMI_BATTERY_MANAGEMENT
   samples = {2220, 2220, 2220, 2220, 2800};
   assert(monitor.update(true));
   expect(monitor, 3.50F);

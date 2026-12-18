@@ -1,6 +1,4 @@
-#include "pairing_boot.h"
-#include "pairing_code.h"
-#include "pairing_window.h"
+#include "pairing/window.h"
 
 #include <cassert>
 #include <cstdint>
@@ -8,9 +6,9 @@
 #include <limits>
 #include <string>
 
-using OmiPetPairing::PairingWindow;
-using OmiPetPairing::WindowState;
-using OmiPetPairing::StoredIdentityState;
+using Omi::Pairing::PairingWindow;
+using Omi::Pairing::WindowState;
+using Omi::Pairing::StoredIdentityState;
 
 struct RandomSequence {
   uint32_t words[3];
@@ -27,14 +25,14 @@ bool nextRandomWord(uint32_t* word, void* context) {
 
 int main() {
   char code[7] = {};
-  assert(OmiPetPairing::formatSixDigitCode(0, code));
+  assert(Omi::Pairing::formatSixDigitCode(0, code));
   assert(std::string(code) == "000000");
-  assert(OmiPetPairing::formatSixDigitCode(1, code));
+  assert(Omi::Pairing::formatSixDigitCode(1, code));
   assert(std::string(code) == "000001");
-  assert(OmiPetPairing::formatSixDigitCode(4293999999U, code));
+  assert(Omi::Pairing::formatSixDigitCode(4293999999U, code));
   assert(std::string(code) == "999999");
-  assert(!OmiPetPairing::formatSixDigitCode(4294000000U, code));
-  assert(!OmiPetPairing::formatSixDigitCode(0, nullptr));
+  assert(!Omi::Pairing::formatSixDigitCode(4294000000U, code));
+  assert(!Omi::Pairing::formatSixDigitCode(0, nullptr));
   std::cout << "PASS unbiased_six_digit_mapping_and_rejection\n";
 
   PairingWindow window;
@@ -82,19 +80,19 @@ int main() {
   assert(window.state() == WindowState::Closed);
   std::cout << "PASS success_consumes_window\n";
 
-  OmiPetPairing::PairingBoot pairedBoot;
+  Omi::Pairing::PairingBoot pairedBoot;
   RandomSequence random{{123456U}, 1, 0};
   assert(pairedBoot.onBoot(StoredIdentityState::Present));
   assert(!pairedBoot.onBoot(StoredIdentityState::Absent));
   assert(pairedBoot.tryOpen(0, true, true, true, nextRandomWord, &random));
   assert(random.position == 1);
   assert(std::string(pairedBoot.visibleCode()) == "123456");
-  OmiPetPairing::PairingBoot unreadableIdentity;
+  Omi::Pairing::PairingBoot unreadableIdentity;
   assert(unreadableIdentity.onBoot(StoredIdentityState::Unknown));
   assert(!unreadableIdentity.tryOpen(0, true, true, true, nextRandomWord, &random));
   std::cout << "PASS paired_identity_can_repair_but_unreadable_identity_stays_blocked\n";
 
-  OmiPetPairing::PairingBoot boot;
+  Omi::Pairing::PairingBoot boot;
   random = RandomSequence{{123456U}, 1, 0};
   assert(!boot.tryOpen(0, true, true, true, nextRandomWord, &random));
   assert(boot.onBoot(StoredIdentityState::Absent));
@@ -116,7 +114,7 @@ int main() {
   assert(!boot.tryOpen(301001, true, true, true, nextRandomWord, &random));
   std::cout << "PASS explicit_low_level_open_once_and_expiry_hides_code\n";
 
-  OmiPetPairing::PairingBoot lockedBoot;
+  Omi::Pairing::PairingBoot lockedBoot;
   assert(lockedBoot.onBoot(StoredIdentityState::Absent));
   random = RandomSequence{{654321U}, 1, 0};
   assert(lockedBoot.tryOpen(400000, true, true, true, nextRandomWord, &random));
@@ -128,7 +126,7 @@ int main() {
   assert(lockedBoot.visibleCode() == nullptr);
   assert(!lockedBoot.onBoot(StoredIdentityState::Absent));
   assert(!lockedBoot.tryOpen(400012, true, true, true, nextRandomWord, &random));
-  OmiPetPairing::PairingBoot rebooted;
+  Omi::Pairing::PairingBoot rebooted;
   assert(rebooted.onBoot(StoredIdentityState::Absent));
   random = RandomSequence{{1U}, 1, 0};
   assert(rebooted.tryOpen(0, true, true, true, nextRandomWord, &random));
@@ -136,7 +134,7 @@ int main() {
   assert(rebooted.beginAttempt(1));
   assert(rebooted.finishAttempt(true, 2));
   assert(rebooted.visibleCode() == nullptr);
-  OmiPetPairing::PairingBoot afterPairing;
+  Omi::Pairing::PairingBoot afterPairing;
   assert(afterPairing.onBoot(StoredIdentityState::Present));
   random = RandomSequence{{654321U}, 1, 0};
   assert(afterPairing.tryOpen(0, true, true, true, nextRandomWord, &random));
@@ -144,7 +142,7 @@ int main() {
   assert(!afterPairing.tryOpen(1, true, true, true, nextRandomWord, &random));
   std::cout << "PASS fresh_instance_initializes_closed_and_explicit_open_allows_paired_identity\n";
 
-  OmiPetPairing::PairingBoot requested;
+  Omi::Pairing::PairingBoot requested;
   assert(requested.onBoot(StoredIdentityState::Present));
   assert(requested.state() == WindowState::Closed && requested.visibleCode() == nullptr);
   random = RandomSequence{{123456U}, 1, 0};
@@ -174,7 +172,7 @@ int main() {
   assert(!unreadableIdentity.openByRequest(0, nextRandomWord, &random));
   std::cout << "PASS explicit_local_request_opens_fresh_code_without_reboot_and_random_failure_closes\n";
 
-  OmiPetPairing::PairingBoot key;
+  Omi::Pairing::PairingBoot key;
   assert(key.onBoot(StoredIdentityState::Present) && !key.visibleCode());
   random = RandomSequence{{123U, 456U, 789U}, 3, 0};
   assert(key.openByRequest(0, nextRandomWord, &random));

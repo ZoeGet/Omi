@@ -1,6 +1,6 @@
-#include "monitor_light_profiles.h"
-#include "led_arbitration.h"
-#include "led_controller.h"
+#include "lighting/profiles.h"
+#include "lighting/priority.h"
+#include "drivers/led.h"
 #include "Arduino.h"
 #include "nvs.h"
 #include "cJSON.h"
@@ -9,17 +9,17 @@
 #include <string>
 #include <vector>
 
-using namespace OmiPetProtocol;
+using namespace Omi::Protocol;
 FakeSerial Serial;
 static uint32_t clockMs = 0;
 uint32_t millis() { return clockMs; }
 static bool outputAvailable = true;
-bool OmiPetLed::readLightOutput(LightOutput& output) {
+bool Omi::LED::readLightOutput(LightOutput& output) {
   output.owner = "monitor";
   output.source = "usb";
   output.status = "waitingApproval";
-  output.reason = OMIPET_LED_TEST_TIMER ? "timeout" : "profile";
-  output.remainingSeconds = OMIPET_LED_TEST_TIMER ? 0 : -1;
+  output.reason = OMI_LED_TEST_TIMER ? "timeout" : "profile";
+  output.remainingSeconds = OMI_LED_TEST_TIMER ? 0 : -1;
   return outputAvailable;
 }
 namespace {
@@ -50,7 +50,7 @@ void open(ProtocolSession& session) {
   require(session.open(channel, 0, out, sizeof(out)) == SessionResult::Reply, "open");
   require(std::strstr(out, "monitorProfile"), "capability");
   require(std::strstr(out, "\"brightnessLimit\":32") && std::strstr(out, "\"localPreset\":"), "light defaults");
-  const char* firmware = OMIPET_DIAGNOSTICS ? "\"firmware\":\"omi-debug\"" : "\"firmware\":\"omi\"";
+  const char* firmware = OMI_DIAGNOSTICS ? "\"firmware\":\"omi-debug\"" : "\"firmware\":\"omi\"";
   require(std::strstr(out, firmware) && std::strstr(out, "\"firmwareVersion\":\"0.1.0\""), "firmware identity");
   require(std::strstr(out, "\"lightOutput\":true"), "readback supported");
   require(std::strstr(out, "\"weeklyQuota\":true"), "weekly quota supported");
@@ -71,8 +71,8 @@ void exchange(ProtocolSession& session, unsigned seq, const std::string& body, c
   else if (!outputAvailable) require(cJSON_IsNull(output), "busy readback unavailable");
   else {
     require(cJSON_IsObject(output) && cJSON_GetArraySize(output) == 10, "complete output");
-    const char* reason = OMIPET_LED_TEST_TIMER ? "\"reason\":\"timeout\"" : "\"reason\":\"profile\"";
-    const char* remaining = OMIPET_LED_TEST_TIMER ? "\"remainingSeconds\":0" : "\"remainingSeconds\":-1";
+    const char* reason = OMI_LED_TEST_TIMER ? "\"reason\":\"timeout\"" : "\"reason\":\"profile\"";
+    const char* remaining = OMI_LED_TEST_TIMER ? "\"remainingSeconds\":0" : "\"remainingSeconds\":-1";
     require(std::strstr(out, reason) && std::strstr(out, "\"source\":\"usb\"") &&
             std::strstr(out, remaining), "global output matches timer policy");
   }
@@ -167,7 +167,7 @@ int main() {
   usb.advance(5017);
   require(!usb.taskScreen(), "heartbeat alone cannot preserve quota");
   std::cout << "PASS weekly quota independent validity and negotiation\n";
-  using namespace OmiPetLed;
+  using namespace Omi::LED;
   const LightArbitrationPolicy policy{LightFallback::Green, LightFallback::Green};
   usb.disconnect();
   require(arbitrateLight(usb.view(), policy, usb.monitorOutput()).owner == LightOwner::Off, "disconnect always off");

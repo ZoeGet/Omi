@@ -59,7 +59,8 @@ env/
 *.dll
 
 #  已审计的凭证处理源码与测试，不包含生成凭证 / Audited credential-handling source and tests, never generated credentials
-!Firmware/include/pairing_credential_record.h
+!Firmware/include/pairing/credential.h
+!Firmware/src/pairing/credential_store.cpp
 !Tools/DeviceBridge/pairing_credentials.py
 !Tools/DeviceBridge/tests/test_pairing_credentials.py
 

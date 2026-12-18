@@ -1,24 +1,24 @@
-#include "pairing_button.h"
-#include "omi_pet_ui.h"
+#include "pairing/button.h"
+#include "display/ui.h"
 #include "NV3007_Display.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
 
-namespace OmiPetDisplay { Display lcd; }
+namespace Omi { namespace LCD { Display lcd; } }
 using Frame = std::array<uint16_t, 428 * 142>;
 
 Frame render() {
-  for (int i = 0; i < 12; ++i) OmiPetUi::update();
+  for (int i = 0; i < 12; ++i) Omi::UI::update();
   Frame result;
-  std::copy_n(OmiPetDisplay::lcd.pixels, result.size(), result.begin());
+  std::copy_n(Omi::LCD::lcd.pixels, result.size(), result.begin());
   return result;
 }
 
 int main() {
-  using namespace OmiPetPairing;
-  using namespace OmiPetUi;
+  using namespace Omi::Pairing;
+  using namespace Omi::UI;
   PairingButton key;
   const auto none = ButtonAction::None;
   assert(key.update(3100, true, false) == none);

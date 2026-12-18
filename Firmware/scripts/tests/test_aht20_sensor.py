@@ -62,21 +62,21 @@ MAIN = r"""
 #include <cassert>
 #include <cmath>
 #include <cstdio>
-#include "aht20_sensor.cpp"
-using namespace OmiPetSensor;
+#include "drivers/aht20.cpp"
+using namespace Omi::AHT20;
 
 //  模拟帧的标准换算为 25°C、50%RH / The simulated frame converts to 25°C and 50% RH
 void checkReading(const Aht20Measurement& m) {
   assert(m.rawTemperature == 0x60000 && m.rawHumidity == 0x80000);
-#if OMIPET_DIAGNOSTICS
+#if OMI_DIAGNOSTICS
   assert(m.sensorTemperatureC == 25.0F && m.sensorHumidityPercent == 50.0F);
 #endif
-#if OMIPET_AHT20_ENCLOSURE
+#if OMI_AHT20_ENCLOSURE
   assert(std::fabs(m.temperatureC - 18.0F) < 0.001F);
   assert(std::fabs(m.humidityPercent - 76.73287F) < 0.001F);
 #else
-  assert(std::fabs(m.temperatureC - (OMIPET_AHT20_NO_OFFSETS ? 25.0F : 21.0F)) < 0.001F);
-  assert(std::fabs(m.humidityPercent - (OMIPET_AHT20_NO_OFFSETS ? 50.0F : 59.0F)) < 0.001F);
+  assert(std::fabs(m.temperatureC - (OMI_AHT20_NO_OFFSETS ? 25.0F : 21.0F)) < 0.001F);
+  assert(std::fabs(m.humidityPercent - (OMI_AHT20_NO_OFFSETS ? 50.0F : 59.0F)) < 0.001F);
 #endif
 }
 
@@ -103,10 +103,10 @@ int main() {
   assert(recovering.readMeasurement());
   checkReading(recovering.measurement());
   assert(recovering.lastError() == Aht20Error::None);
-#if OMIPET_AHT20_ENCLOSURE
+#if OMI_AHT20_ENCLOSURE
   std::puts("PASS recovered_enclosure_18C_76_73RH");
 #else
-  std::puts(OMIPET_AHT20_NO_OFFSETS ? "PASS recovered_no_offsets_25C_50RH" : "PASS recovered_offsets_21C_59RH");
+  std::puts(OMI_AHT20_NO_OFFSETS ? "PASS recovered_no_offsets_25C_50RH" : "PASS recovered_offsets_21C_59RH");
 #endif
 
   const auto previous = recovering.measurement();
@@ -125,7 +125,7 @@ int main() {
   assert(recovering.readMeasurement());
   std::puts("PASS failed_frames_keep_last_valid_reading");
 
-#if OMIPET_AHT20_ENCLOSURE
+#if OMI_AHT20_ENCLOSURE
   //  复现实物未补偿帧并检查温湿度联动及饱和上限 / Replay an uncompensated device frame and verify RH scaling and saturation
   auto checkFrame = [&](uint32_t rawT, uint32_t rawRH, float expectedT, float expectedRH) {
     Wire.rawT = rawT;
@@ -156,7 +156,7 @@ int main() {
   assert(synchronous.lastError() == Aht20Error::BusyTimeout && tick - busyStarted == 210);
   std::puts("PASS synchronous_timing_preserved");
 
-#if OMIPET_AHT20_ASYNC
+#if OMI_AHT20_ASYNC
   resetBus();
   Aht20Sensor staged;
   assert(staged.begin());
@@ -220,10 +220,10 @@ class Aht20Tests(unittest.TestCase):
             for enabled, mode in ((a, m) for a in (0, 1) for m in ("default", "raw", "enclosure", "debug")):
                 with self.subTest(async_enabled=enabled, mode=mode):
                     subprocess.run(prefix + ["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=address,undefined", f"-DOMIPET_AHT20_ASYNC={enabled}",
-                        f"-DOMIPET_AHT20_NO_OFFSETS={int(mode == 'raw')}",
-                        f"-DOMIPET_AHT20_ENCLOSURE={int(mode in ('enclosure', 'debug'))}",
-                        f"-DOMIPET_DIAGNOSTICS={int(mode == 'debug')}",
+                        "-fsanitize=address,undefined", f"-DOMI_AHT20_ASYNC={enabled}",
+                        f"-DOMI_AHT20_NO_OFFSETS={int(mode == 'raw')}",
+                        f"-DOMI_AHT20_ENCLOSURE={int(mode in ('enclosure', 'debug'))}",
+                        f"-DOMI_DIAGNOSTICS={int(mode == 'debug')}",
                         "-I" + native(folder), "-I" + native(ROOT / "Firmware/include"),
                         "-I" + native(ROOT / "Firmware/src"), native(folder / "main.cpp"),
                         "-o", native(folder / "test")], check=True, timeout=60)

@@ -1,0 +1,105 @@
+#include "protocol/control.h"
+#if OMI_WIFI_CONTROL
+#include "lighting/profiles.h"
+#include <Arduino.h>
+#include <esp_system.h>
+#include <esp_timer.h>
+#include <atomic>
+#include <cstring>
+#include <memory>
+#include <new>
+
+namespace Omi { namespace Protocol {
+namespace {
+constexpr uint32_t kIoMs = 2000;
+SemaphoreHandle_t mutex = nullptr;
+SemaphoreHandle_t replyReady = nullptr;
+std::atomic<bool> initialized{false};
+std::unique_ptr<ProtocolSession> session;
+char request[OMI_PROTOCOL_MAX_JSON_BYTES + 1], response[OMI_PROTOCOL_MAX_JSON_BYTES + 1];
+size_t requestSize = 0;
+uint32_t connectionId = 0;
+uint64_t queuedAt = 0;
+bool connected = false, reset = false, pending = false, replied = false;
+
+uint64_t nowMs() { return esp_timer_get_time() / 1000; }
+void token(char* output) {
+  uint8_t bytes[16]; esp_fill_random(bytes, sizeof(bytes));
+  const char hex[] = "0123456789abcdef";
+  for (size_t i = 0; i < sizeof(bytes); ++i) { output[i * 2] = hex[bytes[i] >> 4]; output[i * 2 + 1] = hex[bytes[i] & 15]; }
+  output[32] = 0;
+}
+}
+
+bool exchangeWirelessControl(uint32_t connection, const char* data, size_t size, char* reply) {
+  if (!initialized || !data || !reply || !size || size > OMI_PROTOCOL_MAX_JSON_BYTES) return false;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  xSemaphoreTake(replyReady, 0);
+  if (connection != connectionId) { reset = true; connectionId = connection; }
+  connected = pending = true; replied = false;
+  std::memcpy(request, data, size); request[size] = 0; requestSize = size; queuedAt = nowMs();
+  xSemaphoreGive(mutex);
+  const bool signalled = xSemaphoreTake(replyReady, pdMS_TO_TICKS(kIoMs)) == pdTRUE;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  const bool success = signalled && replied && connected && connectionId == connection;
+  if (success) std::strcpy(reply, response);
+  pending = false; replied = false;
+  xSemaphoreGive(mutex);
+  return success;
+}
+
+void closeWirelessControl(uint32_t connection) {
+  if (!initialized) return;
+  xSemaphoreTake(mutex, portMAX_DELAY);
+  if (connectionId == connection) { connected = pending = false; reset = true; }
+  xSemaphoreGive(mutex);
+}
+
+void pollWirelessControl(bool networkConnected, bool localAllowed, const char* reason) {
+  if (!initialized) {
+    static bool attempted = false;
+    if (attempted) return;
+    attempted = true;
+    char boot[33]; token(boot);
+    session.reset(new (std::nothrow) ProtocolSession(boot, {OMI_PROTOCOL_MAX_JSON_BYTES,
+      OMI_PROTOCOL_MAX_SESSIONS, OMI_PROTOCOL_MAX_JSON_DEPTH, OMI_PROTOCOL_LEASE_MS}));
+    mutex = xSemaphoreCreateMutex(); replyReady = xSemaphoreCreateBinary();
+    if (!session || !mutex || !replyReady) {
+      if (mutex) vSemaphoreDelete(mutex);
+      if (replyReady) vSemaphoreDelete(replyReady);
+      session.reset();
+      return;
+    }
+#if OMI_DESKTOP_CONTROL && OMI_MONITOR_LIGHTS && OMI_MONITOR_GREEN_OFF
+    session->setMonitorProfileStore(&monitorProfiles);
+#endif
+    initialized = true;
+  }
+  if (xSemaphoreTake(mutex, 0) != pdTRUE) return;
+  const uint64_t now = nowMs();
+  if (!networkConnected) { connected = pending = false; reset = true; }
+  if (reset) { session->disconnect(); reset = false; }
+  session->advance(now);
+  session->allowLocalLightCommand(localAllowed, reason);
+  if (pending && connected) {
+    SessionResult result = SessionResult::InvalidInput;
+    if (now - queuedAt < kIoMs) {
+      if (requestSize == 1 && request[0] == '?') {
+        char channel[33]; token(channel);
+        result = session->open(channel, now, response, sizeof(response));
+      } else result = session->receive(request, requestSize, now, response, sizeof(response));
+    }
+    replied = result == SessionResult::Reply;
+    pending = false;
+    xSemaphoreGive(replyReady);
+  }
+  xSemaphoreGive(mutex);
+}
+
+bool wirelessMonitorActive() {
+  return session && monitorSessionActive(session->view()) && session->monitorOutput() == MonitorOutput::Connected;
+}
+
+ControlInput takeWirelessInput() { return ControlInput(session.get()); }
+} }  //  Protocol 模块 / Omi::Protocol namespace
+#endif

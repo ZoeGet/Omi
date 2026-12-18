@@ -1,6 +1,5 @@
-#include "pairing_credential_record.h"
-#include "pairing_identity_state.h"
-#include "pairing_nvs_store.h"
+#include "pairing/credential.h"
+#include "pairing/storage.h"
 
 #include <nvs.h>
 
@@ -79,7 +78,7 @@ extern "C" void nvs_close(nvs_handle_t handle) {
 }
 
 int main() {
-  using namespace OmiPetPairing;
+  using namespace Omi::Pairing;
   std::array<uint8_t, 32> key{};
   std::array<uint8_t, 32> pin{};
   for (size_t index = 0; index < 32; ++index) {

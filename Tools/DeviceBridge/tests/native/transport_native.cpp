@@ -1,4 +1,4 @@
-#include "device_protocol_transport.h"
+#include "protocol/transport.h"
 #include "cJSON.h"
 #include <cstdio>
 #include <cstdlib>
@@ -31,7 +31,7 @@ struct Port {
   void add(const std::string& text) { for (uint8_t byte : text) input.push_back(byte); }
 };
 struct Fixture {
-  OmiPetProtocol::ProtocolTransport<4096> transport;
+  Omi::Protocol::ProtocolTransport<4096> transport;
   Port port;
   std::string channel;
   explicit Fixture(uint32_t graceMs = 0) : transport("11111111111111111111111111111111", 16, 8, 1000, graceMs) {}
@@ -68,9 +68,9 @@ void handshakeAndIsolation() {
   require(f.port.output.size() == count && f.transport.view().lastSequence == 2, "unframed input ignored");
   for (const auto& frame : f.port.output) require(frame.substr(0, 6) == "\n@OMI " && frame.back() == '\n', "atomic framed output");
   f.port.add("\n@OMI {}\n"); f.drain(4);
-  require(f.transport.stats().lastSessionFailure == static_cast<uint32_t>(OmiPetProtocol::SessionResult::InvalidInput), "session rejection diagnostics");
+  require(f.transport.stats().lastSessionFailure == static_cast<uint32_t>(Omi::Protocol::SessionResult::InvalidInput), "session rejection diagnostics");
   f.port.add("\n@OMX bad\n"); f.drain(5);
-  require(f.transport.stats().lastFrameFailure == static_cast<uint32_t>(OmiPetProtocol::FeedResult::PrefixMismatch), "frame rejection diagnostics");
+  require(f.transport.stats().lastFrameFailure == static_cast<uint32_t>(Omi::Protocol::FeedResult::PrefixMismatch), "frame rejection diagnostics");
 }
 void backpressureAndNoQueue() {
   Fixture f; f.hello();

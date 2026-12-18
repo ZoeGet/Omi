@@ -1,8 +1,7 @@
-#include "pairing_auth_gate.h"
-#include "pairing_auth_proof.h"
-#include "pairing_credential_record.h"
-#include "pairing_key_derivation.h"
-#include "pairing_window.h"
+#include "pairing/auth.h"
+#include "pairing/credential.h"
+#include "pairing/exchange.h"
+#include "pairing/window.h"
 
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecjpake.h>
@@ -27,7 +26,7 @@ struct RandomSource {
   RandomSource() {
     mbedtls_entropy_init(&entropy);
     mbedtls_ctr_drbg_init(&drbg);
-    const unsigned char label[] = "omipet-pairing-native-probe";
+    const unsigned char label[] = "omi-pairing-native-probe";
     check(mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
                                 label, sizeof(label) - 1));
   }
@@ -161,14 +160,14 @@ int main() {
   }
   std::cout << "PASS malformed_round_rejected\n";
 
-  OmiPetPairing::PairingWindow window;
+  Omi::Pairing::PairingWindow window;
   if (!window.open(0, 300000, 5)) return 1;
   for (uint64_t attempt = 1; attempt <= 4; ++attempt) {
     if (!window.beginAttempt(attempt)) return 1;
     if (window.finishAttempt(exchange("000002", "000001", random), attempt + 1)) return 1;
   }
   if (!window.beginAttempt(10) || !window.finishAttempt(exchange("000001", "000001", random), 11) ||
-      window.state() != OmiPetPairing::WindowState::Paired) return 1;
+      window.state() != Omi::Pairing::WindowState::Paired) return 1;
   std::cout << "PASS confirmed_window_accepts_fifth_correct_proof\n";
 
   std::array<uint8_t, 32> key{};
@@ -183,31 +182,31 @@ int main() {
   }
   std::array<uint8_t, 32> hostProof{};
   std::array<uint8_t, 32> deviceProof{};
-  if (!OmiPetPairing::makePairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Host, deviceNonce.data(),
+  if (!Omi::Pairing::makePairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Host, deviceNonce.data(),
             hostNonce.data(), certPin.data(), hostProof.data()) ||
-      !OmiPetPairing::makePairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Device, deviceNonce.data(),
+      !Omi::Pairing::makePairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Device, deviceNonce.data(),
             hostNonce.data(), certPin.data(), deviceProof.data())) return 1;
   if (hexProof(hostProof) != "2e65af28bf6f85216c1a986e773b8e161faf7a62f9a3dbc36fba93557dd9bfda" ||
       hexProof(deviceProof) != "d6193a9c2ef3f109febe9a8c627eab1d91f98295163424b9f87fb9ed715d5b26") return 1;
-  if (!OmiPetPairing::verifyPairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Host, deviceNonce.data(),
+  if (!Omi::Pairing::verifyPairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Host, deviceNonce.data(),
             hostNonce.data(), certPin.data(), hostProof.data(), hostProof.size())) return 1;
-  if (OmiPetPairing::verifyPairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Device, deviceNonce.data(),
-            hostNonce.data(), certPin.data(), hostProof.data(), hostProof.size())) return 1;
-  certPin[0] ^= 1;
-  if (OmiPetPairing::verifyPairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Host, deviceNonce.data(),
+  if (Omi::Pairing::verifyPairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Device, deviceNonce.data(),
             hostNonce.data(), certPin.data(), hostProof.data(), hostProof.size())) return 1;
   certPin[0] ^= 1;
-  if (OmiPetPairing::verifyPairingAuthProof(key.data(), key.size(),
-            OmiPetPairing::ProofRole::Host, deviceNonce.data(),
+  if (Omi::Pairing::verifyPairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Host, deviceNonce.data(),
+            hostNonce.data(), certPin.data(), hostProof.data(), hostProof.size())) return 1;
+  certPin[0] ^= 1;
+  if (Omi::Pairing::verifyPairingAuthProof(key.data(), key.size(),
+            Omi::Pairing::ProofRole::Host, deviceNonce.data(),
             hostNonce.data(), certPin.data(), hostProof.data(), 31)) return 1;
   std::cout << "PASS daily_auth_cross_language_vector_and_spoof_rejection\n";
 
-  OmiPetPairing::PairingAuthGate gate;
+  Omi::Pairing::PairingAuthGate gate;
   if (gate.authorized() || gate.begin(false, key.data(), certPin.data(), deviceNonce.data()) ||
       !gate.begin(true, key.data(), certPin.data(), deviceNonce.data()) ||
       gate.authorized()) return 1;
@@ -228,24 +227,24 @@ int main() {
       0x47, 0xde, 0xe5, 0x43, 0x3f, 0x1a, 0x7b, 0x21,
       0x6b, 0xc2, 0x54, 0x3f, 0xa9, 0x06, 0x18, 0x17};
   std::array<uint8_t, 32> derivedKey{};
-  if (!OmiPetPairing::derivePairingDailyKey(key.data(), key.size(),
+  if (!Omi::Pairing::derivePairingDailyKey(key.data(), key.size(),
           transcriptDigest.data(), certPin.data(), derivedKey.data()) ||
       hexProof(derivedKey) != "8b38f903d92d1cedea71ce9a8b1d540c415ce2d4aef295f8b075e66c109a630c") return 1;
   std::cout << "PASS hkdf_daily_key_matches_python_vector\n";
 
-  std::array<uint8_t, OmiPetPairing::kCredentialRecordBytes> record{};
+  std::array<uint8_t, Omi::Pairing::kCredentialRecordBytes> record{};
   std::array<uint8_t, 32> restoredKey{};
   std::array<uint8_t, 32> restoredPin{};
-  if (!OmiPetPairing::encodeCredentialRecord(key.data(), certPin.data(),
+  if (!Omi::Pairing::encodeCredentialRecord(key.data(), certPin.data(),
                                              record.data()) ||
-      !OmiPetPairing::decodeCredentialRecord(record.data(), record.size(),
+      !Omi::Pairing::decodeCredentialRecord(record.data(), record.size(),
                                              restoredKey.data(), restoredPin.data()) ||
       restoredKey != key || restoredPin != certPin) return 1;
   std::array<uint8_t, 32> recordDigest{};
   check(mbedtls_sha256_ret(record.data(), record.size(), recordDigest.data(), 0));
   if (hexProof(recordDigest) != "5aab7b11f8278032b31fa5545e1750469b7a7968fda7c30e476850283dcdf47e") return 1;
-  record[OmiPetPairing::kCredentialHeaderBytes] ^= 1;
-  if (OmiPetPairing::decodeCredentialRecord(record.data(), record.size(),
+  record[Omi::Pairing::kCredentialHeaderBytes] ^= 1;
+  if (Omi::Pairing::decodeCredentialRecord(record.data(), record.size(),
                                             restoredKey.data(), restoredPin.data()) ||
       restoredKey != std::array<uint8_t, 32>{} ||
       restoredPin != std::array<uint8_t, 32>{}) return 1;

@@ -1,5 +1,5 @@
-#include "pairing_tls_identity.h"
-#include "pairing_tls_store.h"
+#include "pairing/certificate.h"
+#include "pairing/storage.h"
 
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -66,7 +66,7 @@ int main() {
   mbedtls_ctr_drbg_context random;
   mbedtls_entropy_init(&entropy);
   mbedtls_ctr_drbg_init(&random);
-  const unsigned char label[] = "omipet-tls-store-test";
+  const unsigned char label[] = "omi-tls-store-test";
   if (mbedtls_ctr_drbg_seed(&random, mbedtls_entropy_func, &entropy,
                             label, sizeof(label) - 1) != 0) return 1;
   std::array<uint8_t, 2048> certificate{};
@@ -74,7 +74,7 @@ int main() {
   std::array<uint8_t, 32> pin{};
   size_t certificateLength = 0;
   size_t privateKeyLength = 0;
-  if (!OmiPetPairing::generateTlsIdentity(
+  if (!Omi::Pairing::generateTlsIdentity(
           mbedtls_ctr_drbg_random, &random, "20260101000000", "20360101000000",
           certificate.data(), certificate.size(), &certificateLength,
           privateKey.data(), privateKey.size(), &privateKeyLength,
@@ -84,24 +84,24 @@ int main() {
   std::array<uint8_t, 32> loadedPin{};
   size_t loadedCertificateLength = 0;
   size_t loadedKeyLength = 0;
-  if (OmiPetPairing::loadTlsIdentity(
+  if (Omi::Pairing::loadTlsIdentity(
           loadedCertificate.data(), loadedCertificate.size(),
           &loadedCertificateLength, loadedKey.data(), loadedKey.size(),
           &loadedKeyLength, loadedPin.data()) !=
-          OmiPetPairing::TlsIdentityReadState::Absent) return 1;
+          Omi::Pairing::TlsIdentityReadState::Absent) return 1;
   std::cout << "PASS missing_tls_identity_is_absent\n";
 
-  if (!OmiPetPairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
+  if (!Omi::Pairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
                                           privateKey.data(), privateKeyLength,
                                           pin.data()) ||
-      OmiPetPairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
+      Omi::Pairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
                                          privateKey.data(), privateKeyLength,
                                          pin.data()) ||
-      OmiPetPairing::loadTlsIdentity(
+      Omi::Pairing::loadTlsIdentity(
           loadedCertificate.data(), loadedCertificate.size(),
           &loadedCertificateLength, loadedKey.data(), loadedKey.size(),
           &loadedKeyLength, loadedPin.data()) !=
-          OmiPetPairing::TlsIdentityReadState::Verified ||
+          Omi::Pairing::TlsIdentityReadState::Verified ||
       loadedCertificateLength != certificateLength ||
       loadedKeyLength != privateKeyLength || loadedPin != pin ||
       std::memcmp(loadedCertificate.data(), certificate.data(),
@@ -111,25 +111,25 @@ int main() {
   std::cout << "PASS tls_certificate_and_key_round_trip_as_one_record\n";
 
   stored[20] ^= 1;
-  if (OmiPetPairing::loadTlsIdentity(
+  if (Omi::Pairing::loadTlsIdentity(
           loadedCertificate.data(), loadedCertificate.size(),
           &loadedCertificateLength, loadedKey.data(), loadedKey.size(),
           &loadedKeyLength, loadedPin.data()) !=
-          OmiPetPairing::TlsIdentityReadState::Unknown ||
+          Omi::Pairing::TlsIdentityReadState::Unknown ||
       loadedCertificateLength != 0 || loadedKeyLength != 0 ||
       loadedCertificate[0] != 0 || loadedKey[0] != 0 || loadedPin[0] != 0) return 1;
   stored.resize(16);
-  if (OmiPetPairing::loadTlsIdentity(
+  if (Omi::Pairing::loadTlsIdentity(
           loadedCertificate.data(), loadedCertificate.size(),
           &loadedCertificateLength, loadedKey.data(), loadedKey.size(),
           &loadedKeyLength, loadedPin.data()) !=
-          OmiPetPairing::TlsIdentityReadState::Unknown) return 1;
+          Omi::Pairing::TlsIdentityReadState::Unknown) return 1;
   std::cout << "PASS corrupted_or_partial_tls_record_fails_closed\n";
 
   exists = false;
   stored.clear();
   commitFails = true;
-  if (OmiPetPairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
+  if (Omi::Pairing::saveTlsIdentityOnce(certificate.data(), certificateLength,
                                          privateKey.data(), privateKeyLength,
                                          pin.data()) || !stored.empty()) return 1;
   std::cout << "PASS failed_tls_commit_does_not_mark_identity_verified\n";

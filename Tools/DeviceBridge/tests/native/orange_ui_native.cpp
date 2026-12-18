@@ -1,31 +1,31 @@
 #include "NV3007_Display.h"
-#include "omi_pet_ui.h"
-#include "omi_ui_font.h"
+#include "display/ui.h"
+#include "display/font.h"
 
 #include <array>
 #include <cassert>
 #include <cstdio>
 
-namespace OmiPetDisplay { Display lcd; }
+namespace Omi { namespace LCD { Display lcd; } }
 
 using Frame = std::array<uint16_t, 428 * 142>;
-using OmiPetDisplay::lcd;
+using Omi::LCD::lcd;
 
 //  对比局部更新和重新绘制，并确认静止时不会继续传输 / Compare incremental and full draws and check for idle transfers
 Frame checkedFrame() {
-  for (int i = 0; i < 16; ++i) OmiPetUi::update();
+  for (int i = 0; i < 16; ++i) Omi::UI::update();
   const auto transfers = lcd.bitmaps;
-  OmiPetUi::update();
+  Omi::UI::update();
   assert(lcd.bitmaps == transfers && lcd.maxBitmap <= 206 * 50);
   Frame frame;
   std::copy_n(lcd.pixels, frame.size(), frame.begin());
-  OmiPetUi::begin();
+  Omi::UI::begin();
   assert(std::equal(frame.begin(), frame.end(), lcd.pixels));
   return frame;
 }
 
 int main() {
-  using namespace OmiPetUi;
+  using namespace Omi::UI;
   setDateTime(true, 2026, 12, 17, 18, 36);
   setEnvironment(24.6F, 58, true);
   setBatteryStatus(85, true);
@@ -53,7 +53,7 @@ int main() {
   std::puts("PASS orange_clock_calendar_environment_and_power");
 
   assert(togglePage());
-  OmiPetProtocol::TaskScreen tasks;
+  Omi::Protocol::TaskScreen tasks;
   tasks.available = true;
   tasks.weeklyRemaining = 72;
   auto show = [&]() {
@@ -153,7 +153,7 @@ int main() {
     for (const auto ch : U"配对未就绪请稍后重试") {
       if (!ch) break;
       bool found = false;
-      for (const auto& glyph : OmiPetUiFont::kGlyphs)
+      for (const auto& glyph : Omi::Font::kGlyphs)
         if (glyph.size == 18 && glyph.codepoint == ch) found = true;
       assert(found);
     }

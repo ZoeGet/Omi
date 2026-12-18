@@ -36,7 +36,7 @@
 | `omi`（默认） | `pio run -d Firmware` | `Firmware/.pio/build/omi/firmware.bin` |
 | `omi-debug` | `pio run -d Firmware -e omi-debug` | `Firmware/.pio/build/omi-debug/firmware.bin` |
 
-`omi-debug` 继承 `omi`，启用串口诊断 `OMIPET_DIAGNOSTICS=1` 和定时关灯 `OMIPET_LED_TEST_TIMER=1`。两版共用屏幕读数、温湿度补偿、通信协议和桌面软件。每次 USB 或 Wi-Fi 握手都会报告固件名称和版本号，版本号来自 `platformio.ini` 中的 `OMIPET_FIRMWARE_VERSION`。
+`omi-debug` 继承 `omi`，启用串口诊断 `OMI_DIAGNOSTICS=1` 和定时关灯 `OMI_LED_TEST_TIMER=1`。两版共用屏幕读数、温湿度补偿、通信协议和桌面软件。每次 USB 或 Wi-Fi 握手都会报告固件名称和版本号，版本号来自 `platformio.ini` 中的 `OMI_FIRMWARE_VERSION`。
 
 ### 串口诊断
 

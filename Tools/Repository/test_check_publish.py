@@ -14,17 +14,18 @@ class PublicationTests(unittest.TestCase):
             self.assertIn("local-only path", list(findings(path, b"")), path)
 
     def test_runtime_material_and_build_output_are_blocked(self):
-        for path in ("tmp/report.json", "Tools/Desktop/dist/OmiPet.exe", "auth.json", "private.key",
+        for path in ("tmp/report.json", "Tools/Desktop/dist/Omi.exe", "auth.json", "private.key",
                      "events.jsonl", "host-bindings.json", "AGENTS.md", "device_credentials.json",
                      "pairing.sqlite3", "pairing.sqlite3-wal", "pairing.sqlite3-shm", "pairing.sqlite3-journal",
                      "omi_pake.dll", "Firmware/compile_commands.json", "Firmware/sdkconfig.defaults"):
             self.assertIn("local-only path", list(findings(path, b"")), path)
 
     def test_reviewed_source_and_fake_vectors_are_publishable(self):
-        for path in ("Firmware/include/pairing_credential_record.h", "Tools/DeviceBridge/pairing_credentials.py",
+        for path in ("Firmware/include/pairing/credential.h", "Firmware/src/pairing/credential_store.cpp",
+                     "Tools/DeviceBridge/pairing_credentials.py",
                      "Tools/DeviceBridge/tests/test_pairing_credentials.py", "Firmware/lib/PairingCrypto/ecjpake.c",
                      "Firmware/src/uart_only/vfs_console.c", "Firmware/lib/PairingCrypto/LICENSE",
-                     "Firmware/include/omi_ui_font.h", "Tools/Desktop/weekly_quota.py",
+                     "Firmware/include/display/font.h", "Tools/Desktop/weekly_quota.py",
                      "Tools/Desktop/RELEASE_NOTES_V1.1.0-rc.1.md", "Tools/Desktop/src-tauri/Cargo.lock"):
             self.assertEqual([], list(findings(path, b"fixture = bytes(range(32))")))
 

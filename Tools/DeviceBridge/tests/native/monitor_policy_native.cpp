@@ -1,12 +1,12 @@
-#include "device_protocol_session.h"
-#include "led_arbitration.h"
+#include "protocol/session.h"
+#include "lighting/priority.h"
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
-using namespace OmiPetProtocol;
-using namespace OmiPetLed;
+using namespace Omi::Protocol;
+using namespace Omi::LED;
 
 namespace {
 void check(bool value) { if (!value) throw std::runtime_error("monitor policy check failed"); }

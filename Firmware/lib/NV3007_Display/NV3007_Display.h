@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 
-namespace OmiPetDisplay {
+namespace Omi { namespace LCD {
 
 //  屏幕逻辑分辨率 / Logical display resolution
 constexpr uint16_t kPanelWidth = 142;  //  LCD 逻辑宽度，单位像素 / LCD logical width in pixels
@@ -120,4 +120,4 @@ class Display {
 
 extern Display lcd;
 
-}  //  OmiPetDisplay 命名空间 / OmiPetDisplay namespace
+} }  //  LCD 模块 / Omi::LCD namespace

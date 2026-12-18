@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace OmiPetDisplay {
+namespace Omi { namespace LCD {
 namespace {
 
 //  ESP32 的 writePixels 按 32 位读源数据；单独发首尾像素以保持对齐且不越界 / ESP32 writePixels reads words, so handle unaligned ends separately
@@ -541,4 +541,4 @@ bool Display::initialized() const { return initialized_; }
 
 Display lcd;
 
-}  //  OmiPetDisplay 命名空间 / OmiPetDisplay namespace
+} }  //  LCD 模块 / Omi::LCD namespace

@@ -1,4 +1,4 @@
-#include "device_protocol_session.h"
+#include "protocol/session.h"
 #include "cJSON.h"
 #include <cstdlib>
 #include <cstring>
@@ -7,9 +7,9 @@
 #include <stdexcept>
 #include <string>
 
-using OmiPetProtocol::ProtocolSession;
-using OmiPetProtocol::SessionLimits;
-using OmiPetProtocol::SessionResult;
+using Omi::Protocol::ProtocolSession;
+using Omi::Protocol::SessionLimits;
+using Omi::Protocol::SessionResult;
 
 namespace {
 const char* kBoot = "11111111111111111111111111111111";
