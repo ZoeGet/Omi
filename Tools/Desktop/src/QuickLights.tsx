@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { brightnessCeiling, brightnessText } from './brightness';
+import { brightnessCeiling, brightnessText, lightControls, type LightDraft } from './lighting';
 import { ChevronRight16Regular, WeatherSunny20Regular } from '@fluentui/react-icons';
-import { lightControls, type LightDraft } from './LocalLights';
 import { effectLabels, type Device } from './Surface';
 
 const glyphs: Record<string, string> = {
@@ -77,10 +76,8 @@ function QuickBrightness({ level, limit, disabled, commit }: {
 }
 
 export function QuickLights({ device, light, change, edited, navigate, adjust, adjusting }: QuickProps) {
-  const { editable, applied, apply, monitoring } = lightControls(device, light);
+  const { editable, applied, apply, monitoring, output, lit } = lightControls(device, light);
   const limit = brightnessCeiling(device.snapshot.brightnessLimit);
-  const output = device.snapshot.lightOutputSupported ? device.snapshot.lightOutput : device.snapshot.lastLight;
-  const lit = Boolean(device.snapshot.state && output && output.effect !== 'off' && output.brightness);
   const pending = edited && !applied;
   function togglePower() {
     if (lit) {

@@ -1,6 +1,5 @@
-import { brightnessText } from './brightness';
-import type { LightOutput, Snapshot } from './backend';
-import { lightColor, lightSwatch, monitorStates } from './MonitorLights';
+import { brightnessText, lightColor, lightSwatch, monitorStates } from './lighting';
+import type { LightOutput, Snapshot } from './deviceEvents';
 import { effectLabels } from './Surface';
 
 const reasons: Record<Exclude<LightOutput['reason'], 'active'>, string> = {

@@ -1,8 +1,6 @@
-import { brightnessText } from './brightness';
+import { brightnessText, lightColor, type LightDraft } from './lighting';
 import { useEffect, useState } from 'react';
 import { LightStrip, type Device } from './Surface';
-import type { LightDraft } from './LocalLights';
-import { lightColor } from './MonitorLights';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

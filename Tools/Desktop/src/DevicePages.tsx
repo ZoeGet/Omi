@@ -7,7 +7,7 @@ import type { ThemePreference } from './theme';
 import { ThemePicker } from './ThemePicker';
 import { MonitorSetup } from './MonitorSetup';
 import { WindowSettings } from './WindowSettings';
-import { pairingStatusText } from './backend';
+import { pairingStatusText } from './deviceEvents';
 import { Traffic, Activity } from './Activity';
 import { ConnectionCheck } from './ConnectionCheck';
 

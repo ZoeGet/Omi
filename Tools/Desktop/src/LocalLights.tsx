@@ -1,31 +1,15 @@
-import { brightnessCeiling, brightnessText } from './brightness';
+import { brightnessCeiling, brightnessText, lightControls, type LightDraft } from './lighting';
 import { useRef } from 'react';
 import { Button, Slider } from '@fluentui/react-components';
 import { EffectPicker, effectLabels, type Device } from './Surface';
 import { DevicePreview } from './DevicePreview';
 import { LightReadback } from './LightReadback';
 
-export type LightDraft = { color: string; brightness: number; effect: string };
 const colors = [
   '#FFFFFF', '#FFF4D6', '#FFD6A5', '#FFB347', '#FF8000', '#FF4500', '#FF0000', '#DC143C',
   '#FFFF00', '#D4FF00', '#80FF00', '#00FF00', '#00C853', '#00BFA5', '#00FFFF', '#00BFFF',
   '#0080FF', '#0000FF', '#6A5ACD', '#8A2BE2', '#BF00FF', '#FF00FF', '#FF69B4', '#FFB6C1',
 ];
-
-export function lightControls(device: Device, draft: LightDraft) {
-  const { connected, busy, snapshot } = device;
-  const monitoring = Boolean(snapshot.monitorRequested);
-  const editable = device.ready && connected && !busy && !monitoring && snapshot.state?.mode === 'local' && Boolean(snapshot.operations?.includes('light'));
-  const confirmed = snapshot.lastLight;
-  const applied = confirmed && confirmed.effect === draft.effect && confirmed.brightness === draft.brightness
-    && (draft.effect === 'rainbow' || `#${[confirmed.red, confirmed.green, confirmed.blue].map(value => value.toString(16).padStart(2, '0')).join('')}`.toUpperCase() === draft.color.toUpperCase());
-  function apply(value = draft) {
-    if (!editable) return;
-    const rgb = value.color.slice(1).match(/../g)!.map(value => parseInt(value, 16));
-    void device.send('light', { effect: value.effect, red: rgb[0], green: rgb[1], blue: rgb[2], brightness: value.brightness });
-  }
-  return { editable, applied, apply, monitoring };
-}
 
 export function LocalLights({ device, draft, change, edited = false }: { device: Device; draft: LightDraft; edited?: boolean; change: (light: LightDraft) => void }) {
   const { connected, snapshot } = device;

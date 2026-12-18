@@ -1,15 +1,22 @@
-import { brightnessCeiling, brightnessText } from './brightness';
+import { brightnessCeiling, brightnessText, defaultBrightness, lightSwatch } from './lighting';
 import { useEffect, useState } from 'react';
 import { Button, Tab, TabList } from '@fluentui/react-components';
 import { Info16Regular, ArrowRight20Regular, ArrowSync20Regular, ChevronDown16Regular, LinkAdd20Regular, UsbPlug20Regular, Pulse20Regular,
   Lightbulb20Regular, Wifi120Regular } from '@fluentui/react-icons';
 import { effectLabels } from './Surface';
-import { lightSwatch, lightDescription } from './MonitorLights';
 import { countdown, LightReadback } from './LightReadback';
 import { DevicePreview } from './DevicePreview';
 import { QuickLights, type QuickProps } from './QuickLights';
 
 import { Sessions, Activity, Latency } from './Activity';
+
+const monitorDefaults: Record<string, { title: string; color: string }> = {
+  idle: { title: '无任务 / 完成', color: '#20a66a' },
+  working: { title: '运行中', color: '#e45d64' },
+  waitingApproval: { title: '等待操作', color: '#dba32c' },
+  unknown: { title: '来源异常', color: '#20a66a' },
+  offline: { title: '会话离线', color: '#20a66a' },
+};
 
 export function Overview(props: QuickProps) {
   const { device, navigate, light } = props;
@@ -24,7 +31,7 @@ export function Overview(props: QuickProps) {
 
   const saved = snapshot.monitorProfile?.profiles;
   const profile = saved?.[confirmed?.displayStatus ?? 'unknown'];
-  const monitorBrightness = Math.min(profile?.brightness ?? 16, brightnessCeiling(snapshot.brightnessLimit));
+  const monitorBrightness = Math.min(profile?.brightness ?? defaultBrightness, brightnessCeiling(snapshot.brightnessLimit));
   const canConfigure = device.ready && !connected && !busy;
   const [connectionType, setConnectionType] = useState<'usb' | 'wifi'>(device.transport ?? 'usb');
   const [wirelessDevices, setWirelessDevices] = useState<{ address: string; confirmed: boolean; pendingRepair?: boolean }[]>([]);
@@ -65,19 +72,11 @@ export function Overview(props: QuickProps) {
   const canConnect = canConfigure && settings.root && settings.bindings && (wifi
     ? !wirelessLoading && wirelessDevices.some(item => item.address === wirelessAddress && item.confirmed && !item.pendingRepair)
     : Boolean(port));
-  const defaults: Record<string, { title: string; color: string; note: string }> = {
-    idle: { title: '无任务 / 完成', color: '#20a66a', note: '绿色扩散灯' },
-    working: { title: '运行中', color: '#e45d64', note: '红色扩散灯' },
-    waitingApproval: { title: '等待操作', color: '#dba32c', note: '审批或回复 · 黄色扩散灯' },
-    unknown: { title: '来源异常', color: '#20a66a', note: '绿色扩散灯 · 状态仍为未知' },
-    offline: { title: '会话离线', color: '#20a66a', note: '绿色扩散灯' },
-  };
-  const display = device.reconnecting ? { title: '正在重连', color: '#dba32c', note: device.notice }
-    : !connected ? { title: device.connectionError ? '需要手动连接' : '等待连接', color: '#8a8a8a', note: device.connectionError ?? '连接设备后显示实际状态' }
-    : !confirmed || monitoring && !monitorConnected ? { title: '连接中断', color: '#8a8a8a', note: '设备检测到断联后关灯，等待重新连接' }
-    : !monitoring ? { title: '本地灯光', color: '#3987c6', note: '在灯光与灯效页手动设置' }
-    : (() => { const base = defaults[confirmed.displayStatus] ?? defaults.unknown;
-      return profile ? { ...base, color: lightSwatch(profile), note: lightDescription(profile, snapshot.brightnessLimit) } : base; })();
+  const fallback = monitorDefaults[confirmed?.displayStatus ?? 'unknown'] ?? monitorDefaults.unknown;
+  const title = device.reconnecting ? '正在重连'
+    : !connected ? device.connectionError ? '需要手动连接' : '等待连接'
+    : !confirmed || monitoring && !monitorConnected ? '连接中断'
+    : monitoring ? fallback.title : '本地灯光';
 
   const tabs = <TabList aria-label="连接方式" selectedValue={connectionType}
           onTabSelect={(_, data) => setConnectionType(data.value as 'usb' | 'wifi')}>
@@ -100,9 +99,9 @@ export function Overview(props: QuickProps) {
       <div className="section-head"><h2>Omi</h2>
         <span className={connected ? 'pill live' : 'pill'}>{device.demo ? '演示模式' : device.reconnecting ? '正在重连' : connected ? '已连接' : '未连接'}</span>
       </div>
-      <DevicePreview device={device} status={display.title}
+      <DevicePreview device={device} status={title}
         preview={connected && !snapshot.lightOutputSupported && confirmed && (!monitoring || monitorConnected)
-          ? monitoring ? { effect: profile?.effect ?? 'centerExpand', color: display.color, brightness: monitorBrightness } : light
+          ? monitoring ? { effect: profile?.effect ?? 'centerExpand', color: profile ? lightSwatch(profile) : fallback.color, brightness: monitorBrightness } : light
           : undefined} />
       {!connected ? <div className="connect-strip">
         <div className="connection-dock" role="group" aria-label="设备连接方式">
@@ -153,8 +152,8 @@ export function Overview(props: QuickProps) {
             onChange={() => void device.send(key)} /><span>{isLocal ? <Lightbulb20Regular /> : <Pulse20Regular />}{label}</span></label>;
         })}</div>
         {connected && !monitorReady && <p className="module-note">请升级固件后再设置监控灯效。</p>}
-        {monitoring ? <Sessions device={device} status={display.title} /> :
-          <>{connected && (!confirmed || !local) && <p className="module-note" role="status">{display.title}</p>}<QuickLights {...props} /></>}
+        {monitoring ? <Sessions device={device} status={title} /> :
+          <>{connected && (!confirmed || !local) && <p className="module-note" role="status">{title}</p>}<QuickLights {...props} /></>}
     </section>
     </div>
     <div className="overview-grid activity-grid">

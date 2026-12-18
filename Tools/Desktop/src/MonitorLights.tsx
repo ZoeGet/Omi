@@ -1,20 +1,9 @@
-import { brightnessCeiling, brightnessText } from './brightness';
+import { brightnessCeiling, brightnessText, lightColor, lightSwatch, monitorStates, rgbChannels } from './lighting';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Slider } from '@fluentui/react-components';
 import { ArrowSync20Regular, Save20Regular, ChevronRight16Regular } from '@fluentui/react-icons';
-import type { Light, MonitorProfile } from './backend';
+import type { Light, MonitorProfile } from './deviceEvents';
 import { Card, ColorField, EffectPicker, LightStrip, SettingRow, effectLabels } from './Surface';
-
-export const monitorStates = [
-  ['working', '运行中', ''],
-  ['waitingApproval', '等待操作', 'Codex 正等你确认、选择或回复。'],
-  ['idle', '完成 / 空闲', '任务已结束'],
-  ['unknown', '暂无任务数据', '暂时读不到最新任务状态。'],
-  ['offline', '会话离线', 'Codex 会话已离线。Omi 仍可保持连接。'],
-] as const;
-export const lightColor = (light: Light) => `#${[light.red, light.green, light.blue].map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
-export const lightSwatch = (light: Light) => light.effect === 'rainbow' ? 'var(--rainbow-swatch)' : lightColor(light);
-export const lightDescription = (light: Light, limit?: number | null) => `${effectLabels[light.effect]} · ${light.effect === 'rainbow' ? '自动变色' : lightColor(light)} · 亮度 ${brightnessText(light.brightness, limit)}`;
 
 export function MonitorLights({ profile, enabled, connected, supported, demo, save, read, brightnessLimit }: {
   brightnessLimit?: number | null;
@@ -57,7 +46,7 @@ export function MonitorLights({ profile, enabled, connected, supported, demo, sa
 
     </section><Card title={title} caption={description} className="profile-editor">
       <ColorField label={`${title}颜色`} value={lightColor(light)} rainbow={light.effect === 'rainbow'} disabled={!editable} onChange={color => {
-        const rgb = color.slice(1).match(/../g)!.map(value => parseInt(value, 16)); update({ red: rgb[0], green: rgb[1], blue: rgb[2] });
+        update(rgbChannels(color));
       }} />
       <LightStrip color={lightColor(light)} effect={light.effect} brightness={previewBrightness} /><p className="module-note">{previewBrightness < light.brightness ? '原亮度高于设备上限。只有调整亮度后保存，才会改掉原值。' : "灯效预览，保存后生效。"}{light.effect === 'rainbow' ? '彩虹会自动变色。' : ''}</p>
       <h3>灯光效果</h3><EffectPicker value={light.effect} disabled={!editable} onChange={effect => update({ effect })} />
