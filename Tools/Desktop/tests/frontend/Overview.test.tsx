@@ -1,8 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { Overview } from './Overview';
-import type { Device } from './Surface';
+import { Overview } from '../../src/Overview';
+import type { Device } from '../../src/Surface';
 
 const draft = { color: '#FFFFFF', brightness: 16, effect: 'solid' };
 function fixture(devices: { address: string; confirmed: boolean; pendingRepair?: boolean }[] = []) {

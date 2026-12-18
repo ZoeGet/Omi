@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from controller import default_monitor_root, open_usb
 from protocol import LIGHT_EFFECTS, ProtocolError
 

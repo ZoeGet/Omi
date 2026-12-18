@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvents, backendUnavailable, type State, type WorkerEvent } from './deviceEvents';
+import { applyEvents, backendUnavailable, type State, type WorkerEvent } from '../../src/deviceEvents';
 
 const initial: State = { ready: true, connected: false, busy: false, demo: false, ports: [],
   settings: { port: '', root: '', bindings: '' }, snapshot: {}, notice: '', logs: [] };

@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { ConnectionCheck } from './ConnectionCheck';
-import type { Device } from './Surface';
+import { ConnectionCheck } from '../../src/ConnectionCheck';
+import type { Device } from '../../src/Surface';
 
 function fixture(setup: object) {
   return { ready: true, connected: false, busy: false, demo: false, snapshot: {},

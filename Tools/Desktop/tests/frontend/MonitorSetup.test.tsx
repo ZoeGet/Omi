@@ -1,8 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { MonitorSetup } from './MonitorSetup';
-import type { Device } from './Surface';
+import { MonitorSetup } from '../../src/MonitorSetup';
+import type { Device } from '../../src/Surface';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 function fixture() {

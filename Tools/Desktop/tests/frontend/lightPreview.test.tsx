@@ -1,4 +1,4 @@
-import { LightStrip, previewPixel } from './LightStrip';
+import { LightStrip, previewPixel } from '../../src/LightStrip';
 import { act, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 

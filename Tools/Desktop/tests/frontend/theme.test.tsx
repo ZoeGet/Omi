@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useAppTheme } from './theme';
-import { ThemePicker } from './ThemePicker';
+import { useAppTheme } from '../../src/theme';
+import { ThemePicker } from '../../src/ThemePicker';
 
 const native = vi.hoisted(() => ({ enabled: false, setTheme: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled }));

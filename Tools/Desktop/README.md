@@ -90,6 +90,8 @@ npm run build
 ./build_windows.ps1 -Python python
 ```
 
+前端测试放在 `tests/frontend/`，用 `npm test` 运行。后端测试放在 `tests/backend/`，用 `python -m unittest discover -s tests` 运行。同目录的 `verify_*.py` 用于手动连接 USB 设备验证，自动测试不会运行这些脚本。验证打包后的后台程序时使用 `verify_packaged_usb.py`。
+
 打包默认输出到 `release/<版本>/`，包括 `Omi/` 和 `Omi-Windows-<版本>.zip`。再次打包同一版本时，用 `-OutputRoot` 指向新的目录，保留原包。脚本核对 npm、Cargo 和 Tauri 版本并输出 ZIP 的 SHA256。单独复制内部程序不能运行。浏览器预览 `npm run dev` 仅监听本机，不能操作设备。运行 `Omi.exe --demo` 可使用模拟设备。Tauri 开发模式需先把 `build/helper/omi-device/` 复制至 `src-tauri/target/debug/`。
 
 便携包包含 Python、串口与 WSS 依赖、原生 PAKE DLL、`LICENSE.txt` 和第三方许可。`SOURCE_VERSION.txt` 记录构建时的 Git 基线提交、源码链接和工作树状态。依赖及许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

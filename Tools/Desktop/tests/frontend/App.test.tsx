@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import App from './App';
-import type { Snapshot, WorkerEvent } from './deviceEvents';
+import App from '../../src/App';
+import type { Snapshot, WorkerEvent } from '../../src/deviceEvents';
 
 const bridge = vi.hoisted(() => ({ native: true, invoke: vi.fn(), events: [] as WorkerEvent[] }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => bridge.native,

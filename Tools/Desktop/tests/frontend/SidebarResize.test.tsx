@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { SidebarResize } from './SidebarResize';
+import { SidebarResize } from '../../src/SidebarResize';
 
 beforeAll(() => {
   vi.stubGlobal('PointerEvent', class extends MouseEvent {

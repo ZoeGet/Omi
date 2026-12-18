@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { WindowSettings } from './WindowSettings';
+import { WindowSettings } from '../../src/WindowSettings';
 
 const native = vi.hoisted(() => ({ enabled: true, invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled, invoke: native.invoke }));

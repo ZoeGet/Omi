@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-BACKEND = Path(__file__).resolve().parents[1] / "backend.py"
+BACKEND = Path(__file__).resolve().parents[2] / "backend.py"
 spec = importlib.util.spec_from_file_location("tauri_backend", BACKEND)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)

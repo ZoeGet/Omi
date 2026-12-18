@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 
-DESKTOP = Path(__file__).resolve().parents[1]
+DESKTOP = Path(__file__).resolve().parents[2]
 
 
 class DesktopReleaseTests(unittest.TestCase):

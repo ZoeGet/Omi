@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TitleBar } from './TitleBar';
+import { TitleBar } from '../../src/TitleBar';
 
 const app = vi.hoisted(() => ({
   minimize: vi.fn(), toggleMaximize: vi.fn(), close: vi.fn(), isMaximized: vi.fn().mockResolvedValue(false),

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from controller import INTERVAL_SECONDS, default_monitor_root, open_usb
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LightOutput } from './deviceEvents';
-import { brightnessTarget, brightnessText, matchesDraft, rgbChannels, selectedDraft } from './lighting';
+import type { LightOutput } from '../../src/deviceEvents';
+import { brightnessTarget, brightnessText, matchesDraft, rgbChannels, selectedDraft } from '../../src/lighting';
 
 const saved = { effect: 'sweep', red: 15, green: 80, blue: 200, brightness: 24 };
 const rainbow: LightOutput = { owner: 'local', source: 'none', effect: 'rainbow', status: '', reason: 'active',
