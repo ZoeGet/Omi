@@ -31,7 +31,7 @@ beforeEach(() => {
   bridge.native = true;
   bridge.events = [];
   bridge.invoke.mockReset().mockImplementation(async (_command, { message }) => ({ ok: true,
-    result: message.action === 'init' ? { demo: false, root: 'C:/state', bindings: 'C:/binding.json', ports: [{ device: 'COM17', description: 'OmiPet' }] }
+    result: message.action === 'init' ? { demo: false, root: 'C:/state', bindings: 'C:/binding.json', ports: [{ device: 'COM17', description: 'Omi' }] }
       : message.action === 'monitor-setup-status' ? { state: 'not-installed', message: '尚未配置 Codex 监控', packaged: true, candidates: ['C:/Codex.exe'], home: 'C:/codex', root: 'C:/state' }
       : message.action === 'paired-devices' ? [] : null,
     events: message.action === 'inspect-wireless'
@@ -105,7 +105,7 @@ describe('USB desktop', () => {
     expect(screen.getByRole('img', { name: /橘子设备示意图/ }).textContent).toContain('每周限额·剩余 0%');
     expect(screen.getByText('更新页面')).toBeTruthy();
     expect(screen.getByRole('img',{name:/最近往返时间/})).toBeTruthy();
-    expect(screen.queryByText(/PCB_1/)).toBeNull();
+    expect(screen.queryByText(/PCB[ _-]?\d+/i)).toBeNull();
     bridge.events.push(status());
     await waitFor(()=>expect(screen.queryByText('检查灯光')).toBeNull());
     await user.click(screen.getByRole('button',{name:'灯光与灯效'}));

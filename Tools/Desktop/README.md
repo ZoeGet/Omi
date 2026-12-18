@@ -61,22 +61,21 @@
 
 ## 源码结构与构建
 
-桌面界面使用 Tauri 2、React 和 Fluent UI React。[Tools 分层](https://github.com/ZoeGet/Omi/blob/main/Tools/README.md) 按界面、状态来源、设备传输拆分。`App.tsx` 负责导航；`Overview.tsx` 负责首页双连接；`DevicePages.tsx` 负责配对、诊断与设置；灯光、主题、窗口设置和监控向导分别使用独立组件。
+桌面界面使用 Tauri 2、React 和 Fluent UI React。[Tools 分层](https://github.com/ZoeGet/Omi/blob/main/Tools/README.md) 按界面、状态来源、设备传输拆分。`App.tsx` 负责导航。`Overview.tsx` 和 `ConnectionDock.tsx` 负责首页和连接。`Pairing.tsx`、`Activity.tsx`、`Settings.tsx` 分别负责无线配对、连接诊断和设置。灯光、主题、窗口设置和监控向导分别使用独立组件。
 
 Rust 只启动固定相邻路径 `omi-device/omi-device.exe` 并串行转发 JSON；请求与管道读写不阻塞界面。隐藏窗口保留后台，真正退出统一释放设备。原生命令仅接受主窗口调用；原生对话框只用于选择文件/目录，不开放任意程序执行或远程网络接口。
 
-`backend.py` 调用 `controller.py` / `worker.py`，USB/WSS 共用会话初始化与失败释放。配对、验证与寻址使用后台工作线程。`monitor_setup.py` 管安装，冻结后台 `--collect-hook` 经 `hook_runner.py` 调用 `bound_collector.run`，共享原生命周期与宿主关联逻辑。仅保存状态/关联元数据，不保存对话、工具参数或回复；设备传输使用连接内别名；支持任务屏的设备还接收本机标题索引生成的文字位图，不传正文。
+桌面端的设备控制分为三部分。
+
+- `src/backend.ts` 与后台通信，`src/deviceEvents.ts` 处理连接状态、指令回执和设备回读。
+- `src/lighting.ts` 统一换算亮度和颜色，`src/useLocalLight.ts` 分别管理本次连接的灯光草稿和松手后发送的亮度。
+- `backend.py` 分发命令，`worker.py` 负责连接和重试，`controller.py` 管理设备会话。USB 和 Wi-Fi 共用 `DeviceBridge/host_session.py`。配对、验证和设备查找由 `pairing_task.py` 在独立线程中执行。
+
+`monitor_setup.py` 管安装，冻结后台 `--collect-hook` 调用 `bound_collector.collect_hook`，共享原生命周期与宿主关联逻辑。仅保存状态/关联元数据，不保存对话、工具参数或回复；设备传输使用连接内别名；支持任务屏的设备还接收本机标题索引生成的文字位图，不传正文。
 
 构建需要 Windows x64、Git、Node.js 24.12.0 或更高版本、Rust MSVC、Microsoft C++ Build Tools（使用 C++ 的桌面开发与 Windows SDK）、WebView2、Python 3.10+、CMake 和 Ninja。`node`、`npm`、`cargo`、`python`、`cmake`、`ninja` 需要在 PATH；Python 应使用 x64 解释器。从 Git 克隆仓库并保留 `.git`，打包时用它记录源码提交；请使用带 Git 元数据的工作目录。依赖版本由 npm/Cargo 锁文件、原生构建版本检查和 `requirements-build.txt` 管理。
 
-原生配对组件还需要 **Mbed TLS 2.28.7 源码**。默认读取用户目录 `.platformio/packages/framework-espidf/components/mbedtls/mbedtls`；新电脑可先安装 PlatformIO，并在仓库根目录执行默认固件构建来准备 SDK。
-
-```powershell
-python -m pip install platformio
-pio run -d Firmware
-```
-
-如只开发桌面程序，也可自行准备同版本 Mbed TLS 源码，并在下方打包命令附加 `-MbedTlsSource <源码目录>`。自定义 `PLATFORMIO_CORE_DIR` 或包目录时，也须显式传该路径；单独准备原生 DLL 的 `python ../DeviceBridge/native/build_windows.py` 命令应同时附加 `--source <源码目录>`。原生 CMake 会拒绝其他版本；不要使用其他版本的同名目录代替。
+Windows 配对组件需要单独准备 **Mbed TLS 2.28.7 完整源码**，目录中应包含 `CMakeLists.txt`、`include`、`library` 和 `LICENSE`。单独构建 DLL 时给下方 Python 命令加上 `--source <源码目录>`，打包时给 PowerShell 命令加上 `-MbedTlsSource <源码目录>`。若本机已有 `.platformio/packages/framework-espidf/components/mbedtls/mbedtls`，可直接使用这个默认路径。
 
 ```powershell
 cd Tools/Desktop

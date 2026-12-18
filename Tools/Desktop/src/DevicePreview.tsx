@@ -1,6 +1,7 @@
+import { LightStrip } from './LightStrip';
 import { brightnessText, lightColor, type LightDraft } from './lighting';
 import { useEffect, useState } from 'react';
-import { LightStrip, type Device } from './Surface';
+import type { Device } from './Surface';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -35,10 +36,10 @@ function ClockFace({ device, status, draft }: { device: Device; status: string; 
 export function DevicePreview({ device, status, preview, editing }: { device: Device; status: string; preview?: LightDraft; editing?: boolean }) {
   const { connected, snapshot } = device;
   const output = !editing && connected && snapshot.state && snapshot.lightOutput;
+  const strip = output ? { color: lightColor(output), effect: output.effect, brightness: output.brightness } : preview;
   return <div className="omi-scene">
     <div className="omi-model">
-      {output ? <LightStrip diffuse color={lightColor(output)} effect={output.effect} brightness={output.brightness} />
-        : preview ? <LightStrip diffuse {...preview} /> : <LightStrip diffuse color="#ffffff" off />}
+      <LightStrip diffuse {...(strip ?? { color: '#ffffff', effect: 'off' })} />
       <div className="omi-lcd"><ClockFace device={device} status={status} draft={editing ? preview : undefined} /></div>
     </div>
   </div>;

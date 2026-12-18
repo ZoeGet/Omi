@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { Pairing } from './DevicePages';
+import { Pairing } from './Pairing';
 import type { Device } from './Surface';
 
 it('guides pairing with the Function button and sends all six digits only after inspecting a new device', async () => {

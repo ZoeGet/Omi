@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { ChevronRight16Regular, Clock16Regular, Pulse20Regular, History20Regular } from '@fluentui/react-icons';
-import type { Device } from './Surface';
+import { ConnectionCheck } from './ConnectionCheck';
+import type { Device, PageProps } from './Surface';
 
 const time = (at: number) => Number.isFinite(at) ? new Date(at).toLocaleTimeString('zh-CN', { hour12: false }) : '—';
 const ms = (n?: number) => n == null ? '—' : Number(n.toFixed(1));
@@ -45,6 +46,7 @@ export function Latency({ device, more }: Props) {
   const x = (i: number) => 32 + 278 * i / Math.max(1,samples.length-1);
   const y = (v: number) => 120 - v / max * 106;
   const last = samples.length-1;
+  const points = samples.map((sample, i) => [x(i), y(sample.ms)].join(',')).join(' ');
   const peak = device.snapshot.diagnostics?.maxRoundTripMs;
   return <section className="latency">
     <div className="section-head"><h2>通信延迟</h2>{more && <button className="detail-link" aria-label="查看连接诊断" onClick={more}>连接诊断<ChevronRight16Regular /></button>}</div>
@@ -53,15 +55,15 @@ export function Latency({ device, more }: Props) {
       <defs><linearGradient id={id} x2="0" y2="100%"><stop stopColor="currentColor" stopOpacity=".18"/><stop offset="1" stopColor="currentColor" stopOpacity=".01"/></linearGradient></defs>
       {[0,.25,.5,.75,1].map(k=><g key={k}><text x="27" y={y(max*k)+3} textAnchor="end">{ms(max*k)}</text>
         <path d={`M32 ${y(max*k)}H310`} stroke="var(--line)" strokeDasharray="3 4"/></g>)}
-      <polygon points={`32,120 ${samples.map((s,i)=>[x(i),y(s.ms)].join(',')).join(' ')} ${x(last)},120`} fill={`url(#${id})`}/>
-      <polyline points={samples.map((s,i)=>[x(i),y(s.ms)].join(',')).join(' ')} stroke="currentColor" strokeWidth="1.8" fill="none"/>
+      <polygon points={`32,120 ${points} ${x(last)},120`} fill={`url(#${id})`}/>
+      <polyline points={points} stroke="currentColor" strokeWidth="1.8" fill="none"/>
       <circle cx={x(last)} cy={y(samples[last].ms)} r="3.7" fill="currentColor" stroke="var(--bg)"/>
       {[...new Set([0,Math.floor(last/2),last])].map(i=><text key={i} x={x(i)} y="140" textAnchor="middle">{time(samples[i].at)}</text>)}
     </svg> : <p className="placeholder">连接后显示延迟</p>}
   </section>;
 }
 
-export function Traffic({device}: Props) {
+function Traffic({device}: Props) {
   const rows = device.samples ?? [];
   const last = rows[rows.length-1];
   const values = rows.slice(-40).map(v => v.ms);
@@ -80,4 +82,10 @@ export function Traffic({device}: Props) {
     <div className="heatmap">{Array.from({length:40},(_,i)=><i key={i} title={values[i] == null ? undefined : ms(values[i])+' ms'}
       style={values[i] == null ? {} : {background:`rgba(125,101,218,${.12+.65*values[i]/high})`}} />)}</div>
     <small>{values.length ? `${ms(Math.min(...values))} – ${ms(Math.max(...values))} ms` : '等待采样'}</small></section></div>;
+}
+
+export function Diagnostics({ device, navigate }: PageProps) {
+  return <div className="detail-stack"><Traffic device={device}/>
+    <div className="diagnosis"><Activity device={device} /><ConnectionCheck device={device} navigate={navigate} /></div>
+  </div>;
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Home20Regular, Lightbulb20Regular, Settings20Regular, Pulse20Regular, DataLine20Regular,
   Wifi120Regular, Search20Regular, Alert20Regular, ChevronDown16Regular, Dismiss20Regular } from '@fluentui/react-icons';
 import { TitleBar } from './TitleBar';
-import type { Device } from './Surface';
+import type { PageProps } from './Surface';
 import { version } from '../package.json';
 import appIcon from '../src-tauri/icons/256x256.png';
 
@@ -14,9 +14,8 @@ export const pages = [
   { id: 'diagnostics', title: '连接诊断', icon: <DataLine20Regular />, keywords: '日志 记录 通信 延迟 检测 自检' },
   { id: 'settings', title: '设置', icon: <Settings20Regular />, keywords: '主题 外观 深色 浅色 窗口 托盘' },
 ];
-type Navigation = { device: Device; navigate: (page: string) => void };
 
-export function Sidebar({ device, navigate, page }: Navigation & { page: string }) {
+export function Sidebar({ device, navigate, page }: PageProps & { page: string }) {
   const { snapshot } = device;
   const monitoring = snapshot.monitorRequested && snapshot.weeklyQuotaSupported;
   const weekly = monitoring && snapshot.state?.monitorOutput === 'connected' ? snapshot.weeklyQuota : null;
@@ -51,7 +50,7 @@ export function Popup({title,close,children}: {title:string;close:()=>void;child
 const destinations = [...pages,
   {id:'hooks',title:'Codex 接入',icon:<Pulse20Regular/>,keywords:'Hook 组件 安装 修复 检测'},
   {id:'source',title:'状态来源',icon:<Settings20Regular/>,keywords:'绑定文件 目录 路径'}];
-export function Toolbar({device,navigate}:Navigation) {
+export function Toolbar({device,navigate}:PageProps) {
   const [panel,show] = useState('');
   const [query,search] = useState('');
   const [index,select] = useState(0);

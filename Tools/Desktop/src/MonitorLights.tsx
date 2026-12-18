@@ -1,9 +1,10 @@
+import { LightStrip } from './LightStrip';
 import { brightnessCeiling, brightnessText, lightColor, lightSwatch, monitorStates, rgbChannels } from './lighting';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Slider } from '@fluentui/react-components';
 import { ArrowSync20Regular, Save20Regular, ChevronRight16Regular } from '@fluentui/react-icons';
 import type { Light, MonitorProfile } from './deviceEvents';
-import { Card, ColorField, EffectPicker, LightStrip, SettingRow, effectLabels } from './Surface';
+import { Card, ColorField, EffectPicker, SettingRow, effectLabels } from './Surface';
 
 export function MonitorLights({ profile, enabled, connected, supported, demo, save, read, brightnessLimit }: {
   brightnessLimit?: number | null;

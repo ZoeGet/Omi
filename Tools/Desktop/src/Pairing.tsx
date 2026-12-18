@@ -1,15 +1,9 @@
-import { useEffect, useState } from 'react';
-import { open } from '@tauri-apps/plugin-dialog';
+import { useState } from 'react';
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input } from '@fluentui/react-components';
-import { Wifi120Regular, Delete20Regular, FolderOpen20Regular } from '@fluentui/react-icons';
-import { Card, SettingRow, type Device } from './Surface';
-import type { ThemePreference } from './theme';
-import { ThemePicker } from './ThemePicker';
-import { MonitorSetup } from './MonitorSetup';
-import { WindowSettings } from './WindowSettings';
+import { Wifi120Regular, Delete20Regular } from '@fluentui/react-icons';
+import { Card, type PageProps } from './Surface';
 import { pairingStatusText } from './deviceEvents';
-import { Traffic, Activity } from './Activity';
-import { ConnectionCheck } from './ConnectionCheck';
+import { useSavedDevices, verified, type SavedDevice } from './useSavedDevices';
 
 function PairingGuide() {
   return <div className="pair-guide">
@@ -24,22 +18,20 @@ function PairingGuide() {
   </div>;
 }
 
-type SavedDevice = { address: string; confirmed: boolean; pendingRepair?: boolean; version: string };
-
-export function Pairing({ device, navigate }: { device: Device; navigate: (page: string) => void }) {
+export function Pairing({ device, navigate }: PageProps) {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
   const [rePair, setRePair] = useState(false);
   const [editing, setEditing] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [inspectionTarget, setInspectionTarget] = useState('');
-  const [saved, setSaved] = useState<SavedDevice[]>([]);
+  const { saved, refresh, remove } = useSavedDevices(device);
   const [removal, setRemoval] = useState<SavedDevice>();
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState('');
-  const [refresh, setRefresh] = useState(0);
   const { ready, busy, connected, request } = device;
   const canConfigure = ready && !connected && !busy;
+  const canEdit = canConfigure && !device.demo;
   let target = '';
   try {
     const url = new URL(address.includes('://') ? address : `wss://${address}`);
@@ -51,20 +43,18 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
   function inspect() {
     if (canConfigure && address.trim()) { setInspectionTarget(target); void device.send('inspect-wireless', { address: address.trim() }); }
   }
-  useEffect(() => {
-    if (!ready || busy) return;
-    let cancelled = false;
-    request('paired-devices').then(reply => { if (!cancelled && reply.ok) setSaved(reply.result as typeof saved); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [ready, busy, request, refresh]);
+  function connect(port: string) {
+    void device.send('connect-wireless', { ...device.settings, port });
+    navigate('overview');
+  }
   async function forget() {
-    if (!removal || !canConfigure || device.demo || removing) return;
+    if (!removal || !canEdit || removing) return;
     const { address: selected, version } = removal;
     setRemoving(true);
     try {
       const reply = await request('forget-wireless', { address: selected, version, confirmed: true });
       if (!reply.ok) { setRemovalError(reply.error ?? '移除失败，请刷新后重试。'); return; }
-      setSaved(items => items.filter(item => item.address !== selected));
+      remove(selected);
       if (editing === selected) { setEditing(''); setNewAddress(''); }
       if (target === selected) {
         setAddress(''); setCode(''); setInspectionTarget(''); setRePair(false);
@@ -74,7 +64,7 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
       setRemovalError('无法确认是否已移除。请关闭窗口，查看「已保存设备」。');
     } finally {
       setRemoving(false);
-      setRefresh(n => n + 1);
+      refresh();
     }
   }
   return <div className="detail-stack">
@@ -84,13 +74,13 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
         <DialogContent>
           <strong>{removal?.address}</strong>
           <p>这台电脑将删除配对记录并停止自动连接。Omi 上的绑定和 Wi-Fi 设置不变。下次连接要重新配对。</p>
-          {removal && (!removal.confirmed || removal.pendingRepair) &&
+          {removal && !verified(removal) &&
             <p>上次配对还没确认，移除后无法恢复。</p>}
           {removalError && <p role="alert">{removalError}</p>}
         </DialogContent>
         <DialogActions>
           <Button disabled={removing} onClick={() => setRemoval(undefined)}>取消</Button>
-          <Button appearance="primary" disabled={!canConfigure || device.demo || removing || !!removalError}
+          <Button appearance="primary" disabled={!canEdit || removing || !!removalError}
             onClick={() => void forget()}>移除</Button>
         </DialogActions>
       </DialogBody></DialogSurface>
@@ -103,22 +93,22 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
       {saved.length ? saved.map(item => {
         let displayAddress = item.address;
         try { displayAddress = new URL(item.address).hostname; } catch {}
-        const needsVerification = !item.confirmed || item.pendingRepair;
+        const needsVerification = !verified(item);
         return <div className="saved-device" key={item.address}><strong><Wifi120Regular />{displayAddress}</strong>
           <p className="muted">{needsVerification ? '配对待确认，请验证连接；原记录保留' : '已配对'}</p>
           <div className="button-row">{needsVerification
-            ? <Button appearance="primary" disabled={!canConfigure || device.demo} onClick={() => void device.send('verify-wireless', { address: item.address })}>验证连接</Button>
-            : <Button appearance="primary" disabled={!canConfigure} onClick={() => { void device.send('connect-wireless', { ...device.settings, port: item.address }); navigate('overview'); }}>无线连接</Button>}
-            <Button disabled={!canConfigure || device.demo} onClick={() => void device.send('find-wireless', { address: item.address })}>重新查找</Button></div>
+            ? <Button appearance="primary" disabled={!canEdit} onClick={() => void device.send('verify-wireless', { address: item.address })}>验证连接</Button>
+            : <Button appearance="primary" disabled={!canConfigure} onClick={() => connect(item.address)}>无线连接</Button>}
+            <Button disabled={!canEdit} onClick={() => void device.send('find-wireless', { address: item.address })}>重新查找</Button></div>
           <details className="pairing-details"><summary>更多操作</summary>
             <p className="muted">{item.address}</p>
             <p className="muted">找不到 Omi？在路由器里查一下新 IP，再点「修改地址」。验证失败会保留原配对。</p>
             {editing === item.address ? <div className="form-stack"><Field label="设备新地址"><Input value={newAddress} placeholder="例如 192.168.2.20" disabled={!canConfigure} onChange={(_, data) => setNewAddress(data.value)} /></Field>
-              <div className="button-row"><Button disabled={!canConfigure || device.demo || !newAddress.trim()} onClick={() => { void device.send('relocate-wireless', { previous: editing, address: newAddress.trim() }); setEditing(''); }}>验证并保存地址</Button>
+              <div className="button-row"><Button disabled={!canEdit || !newAddress.trim()} onClick={() => { void device.send('relocate-wireless', { previous: editing, address: newAddress.trim() }); setEditing(''); }}>验证并保存地址</Button>
                 <Button disabled={busy} onClick={() => setEditing('')}>取消</Button></div></div>
               : <div className="button-row">
-                <Button disabled={!canConfigure || device.demo} onClick={() => { setEditing(item.address); setNewAddress(''); }}>修改地址</Button>
-                <Button icon={<Delete20Regular />} disabled={!canConfigure || device.demo || !item.version}
+                <Button disabled={!canEdit} onClick={() => { setEditing(item.address); setNewAddress(''); }}>修改地址</Button>
+                <Button icon={<Delete20Regular />} disabled={!canEdit || !item.version}
                   onClick={() => { setRemovalError(''); setRemoval(item); }}>从本机移除</Button>
               </div>}
           </details>
@@ -129,56 +119,21 @@ export function Pairing({ device, navigate }: { device: Device; navigate: (page:
       {rePair && <p className="pairing-warning" role="alert">重新配对后，旧电脑就不能用原配对连接了。仅在换电脑或原配对丢失时使用。</p>}
       <div className="form-stack"><Field label="设备 IP 地址"><Input placeholder="例如 192.168.1.20" value={address} disabled={!canConfigure}
         onBlur={() => { if (!rePair && !inspection) inspect(); }} onChange={(_, data) => { setAddress(data.value); setCode(''); setInspectionTarget(''); }} /></Field>
-        <Button disabled={!canConfigure || device.demo || !address.trim()} onClick={inspect}>检测配对状态</Button>
+        <Button disabled={!canEdit || !address.trim()} onClick={inspect}>检测配对状态</Button>
         {inspection && <div aria-live="polite"><p>{pairingStatusText[inspection.state] ?? pairingStatusText.unknown}</p>
           {needsRepair && !rePair && <Button disabled={!canConfigure} onClick={() => { setRePair(true); setCode(''); }}>重新配对</Button>}
           {inspection.state === 'pending' && <Button disabled={!canConfigure} onClick={() => void device.send('verify-wireless', { address: target })}>验证连接</Button>}
-          {inspection.state === 'paired-here' && <Button disabled={!canConfigure} onClick={() => { void device.send('connect-wireless', { ...device.settings, port: target }); navigate('overview'); }}>无线连接此设备</Button>}
+          {inspection.state === 'paired-here' && <Button disabled={!canConfigure} onClick={() => connect(target)}>无线连接此设备</Button>}
         </div>}
         <Field label="六位配对码"><Input className="pair-pin" type="password" value={code} disabled={!canConfigure} autoComplete="off" input={{ inputMode: 'numeric', maxLength: 6 }} onChange={(_, data) => setCode(data.value.replace(/\D/g, '').slice(0, 6))} /></Field>
-        <Button appearance="primary" disabled={!canConfigure || device.demo || !canPair || !address.trim() || code.length !== 6}
+        <Button appearance="primary" disabled={!canEdit || !canPair || !address.trim() || code.length !== 6}
           onClick={() => { void device.send(rePair ? 're-pair' : 'pair', { address: address.trim(), code }); setCode(''); }}>{rePair ? '确认重新配对' : '配对'}</Button></div>
       <p className="module-note">配对码 5 分钟有效，最多尝试 5 次。</p>
       <details className="pairing-details"><summary>配对帮助</summary>
         <p className="muted">配对码过期或输错 5 次后，再长按 Function 约 3 秒获取新码。</p>
         <p className="muted">开始配对会断开原来的无线连接。配对后点「无线连接」。换了网络，先点「重新查找」。</p>
-        <Button appearance="subtle" disabled={!canConfigure || device.demo} onClick={() => { setRePair(!rePair); setCode(''); }}>{rePair ? '返回首次配对' : '重新配对已有设备'}</Button>
+        <Button appearance="subtle" disabled={!canEdit} onClick={() => { setRePair(!rePair); setCode(''); }}>{rePair ? '返回首次配对' : '重新配对已有设备'}</Button>
       </details>
     </Card></div>
   </div>;
-}
-
-export function Diagnostics({ device, navigate }: { device: Device; navigate: (page: string) => void }) {
-  return <div className="detail-stack"><Traffic device={device}/>
-    <div className="diagnosis"><Activity device={device} /><ConnectionCheck device={device} navigate={navigate} /></div>
-  </div>;
-}
-
-export function Settings({ device, themePreference, changeTheme, tab, setTab }: {
-  tab: string; setTab: (tab: string) => void;
-  device: Device; themePreference: ThemePreference; changeTheme: (preference: ThemePreference) => void;
-}) {
-  const editable = device.ready && !device.connected && !device.busy;
-  async function choose(directory: boolean) {
-    try {
-      const path = await open(directory ? { directory: true, multiple: false } : { multiple: false, filters: [{ name: 'JSON', extensions: ['json'] }] });
-      if (typeof path === 'string') device.settingsChanged(directory ? { root: path } : { bindings: path });
-    } catch (error) { device.report(`无法选择路径：${error}`); }
-  }
-  return <div className="detail-stack">
-    <div className="subnav">{[['appearance','外观与窗口'],['hooks','Codex 接入'],['source','状态来源']].map(([key,name]) =>
-      <button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>{name}</button>)}</div>
-    {tab==='appearance' && <><Card title="主题">
-    <ThemePicker value={themePreference} change={changeTheme} />
-    <p className="module-note">跟随系统时，Omi 和 Windows 使用相同的明暗模式。</p>
-  </Card><WindowSettings report={device.report} />
-    <div className="section-head"><h2>Codex 监控</h2><button className="detail-link" onClick={()=>setTab('hooks')}>监控设置 →</button></div>
-    <p className="note">{device.monitorUpdate?.message ?? '检查、安装或修复 Codex 监控。'}</p></>}
-    {tab==='hooks' && <MonitorSetup device={device} />}
-    {tab==='source' && <Card title="监控文件位置" caption="请先断开设备连接，再修改路径。">
-    {([['root', '任务状态文件夹', true], ['bindings', 'Codex 程序关联文件', false]] as const).map(([key, label, directory]) => <SettingRow key={key} title={label}>
-      <Input aria-label={label} value={device.settings[key]} disabled={!editable} onChange={(_, data) => device.settingsChanged({ [key]: data.value })} />
-      <Button icon={<FolderOpen20Regular />} disabled={!editable} onClick={() => void choose(directory)}>浏览</Button></SettingRow>)}
-    <p className="module-note">如果移动了监控文件，请在这里选择新位置。</p>
-  </Card>}</div>;
 }

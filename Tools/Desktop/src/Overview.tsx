@@ -1,13 +1,11 @@
 import { brightnessCeiling, brightnessText, defaultBrightness, lightSwatch } from './lighting';
-import { useEffect, useState } from 'react';
 import { Button, Tab, TabList } from '@fluentui/react-components';
-import { Info16Regular, ArrowRight20Regular, ArrowSync20Regular, ChevronDown16Regular, LinkAdd20Regular, UsbPlug20Regular, Pulse20Regular,
-  Lightbulb20Regular, Wifi120Regular } from '@fluentui/react-icons';
+import { Info16Regular, Pulse20Regular, Lightbulb20Regular } from '@fluentui/react-icons';
+import { ConnectionDock } from './ConnectionDock';
 import { effectLabels } from './Surface';
 import { countdown, LightReadback } from './LightReadback';
 import { DevicePreview } from './DevicePreview';
 import { QuickLights, type QuickProps } from './QuickLights';
-
 import { Sessions, Activity, Latency } from './Activity';
 
 const monitorDefaults: Record<string, { title: string; color: string }> = {
@@ -20,7 +18,7 @@ const monitorDefaults: Record<string, { title: string; color: string }> = {
 
 export function Overview(props: QuickProps) {
   const { device, navigate, light } = props;
-  const { connected, busy, snapshot, settings } = device;
+  const { connected, busy, snapshot } = device;
   const monitoring = Boolean(snapshot.monitorRequested);
   const confirmed = snapshot.state;
   const output = connected && confirmed && snapshot.lightOutput;
@@ -29,63 +27,25 @@ export function Overview(props: QuickProps) {
   const monitorReady = snapshot.monitorLights && snapshot.monitorGreenOff;
   const monitorConnected = monitoring && confirmed?.monitorOutput === 'connected';
 
-  const saved = snapshot.monitorProfile?.profiles;
-  const profile = saved?.[confirmed?.displayStatus ?? 'unknown'];
+  const profile = snapshot.monitorProfile?.profiles?.[confirmed?.displayStatus ?? 'unknown'];
   const monitorBrightness = Math.min(profile?.brightness ?? defaultBrightness, brightnessCeiling(snapshot.brightnessLimit));
-  const canConfigure = device.ready && !connected && !busy;
-  const [connectionType, setConnectionType] = useState<'usb' | 'wifi'>(device.transport ?? 'usb');
-  const [wirelessDevices, setWirelessDevices] = useState<{ address: string; confirmed: boolean; pendingRepair?: boolean }[]>([]);
-  const [wirelessAddress, setWirelessAddress] = useState('');
-  const [wirelessLoading, setWirelessLoading] = useState(false);
-  const [wirelessError, setWirelessError] = useState('');
-  const [wirelessRefresh, setWirelessRefresh] = useState(0);
-  useEffect(() => {
-    if (device.transport) setConnectionType(device.transport);
-  }, [device.transport]);
-  useEffect(() => {
-    if (connectionType !== 'wifi' || !device.ready || connected || busy || device.demo) return;
-    let cancelled = false;
-    setWirelessLoading(true); setWirelessError('');
-    device.request('paired-devices').then(reply => {
-      if (cancelled) return;
-      if (!reply.ok || !Array.isArray(reply.result)) throw new Error(reply.error ?? '无法读取已保存设备');
-      const devices = reply.result as typeof wirelessDevices;
-      setWirelessDevices(devices);
-      const available = devices.filter(item => item.confirmed && !item.pendingRepair);
-      setWirelessAddress(current => available.some(item => item.address === (current || device.endpoint)) ? current || device.endpoint! : available.length === 1 ? available[0].address : '');
-    }).catch(error => {
-      if (!cancelled) {
-        setWirelessDevices([]);
-        setWirelessAddress('');
-        setWirelessError(error instanceof Error ? error.message : String(error));
-      }
-    }).finally(() => { if (!cancelled) setWirelessLoading(false); });
-    return () => { cancelled = true; };
-  }, [connectionType, device.ready, connected, busy, device.demo, device.request, device.endpoint, wirelessRefresh]);
-  const wifi = connectionType === 'wifi';
-  const port = device.ports.find(item => item.device === settings.port);
-  const wirelessPrompt = wirelessLoading ? '正在读取设备…' : wirelessError ? '读取失败，请刷新'
-    : wirelessDevices.length ? '请选择无线设备' : '尚无已保存设备';
-  const portPrompt = device.ports.length ? '请选择串口' : '未找到串口';
-  const target = wifi ? (!wirelessLoading && wirelessAddress) || wirelessPrompt : port?.device || portPrompt;
-  const refreshLabel = wifi ? '刷新无线设备' : '刷新串口';
-  const canConnect = canConfigure && settings.root && settings.bindings && (wifi
-    ? !wirelessLoading && wirelessDevices.some(item => item.address === wirelessAddress && item.confirmed && !item.pendingRepair)
-    : Boolean(port));
   const fallback = monitorDefaults[confirmed?.displayStatus ?? 'unknown'] ?? monitorDefaults.unknown;
   const title = device.reconnecting ? '正在重连'
     : !connected ? device.connectionError ? '需要手动连接' : '等待连接'
     : !confirmed || monitoring && !monitorConnected ? '连接中断'
     : monitoring ? fallback.title : '本地灯光';
 
-  const tabs = <TabList aria-label="连接方式" selectedValue={connectionType}
-          onTabSelect={(_, data) => setConnectionType(data.value as 'usb' | 'wifi')}>
-          <Tab value="usb" aria-selected={connectionType === 'usb'} disabled={!canConfigure}>USB</Tab><Tab value="wifi" aria-selected={connectionType === 'wifi'} disabled={!canConfigure || device.demo}>Wi-Fi</Tab></TabList>;
-  const outputLabel = output ? output.effect === 'off' ? '灯光已关闭' : `${effectLabels[output.effect]} · ${brightnessText(output.brightness, snapshot.brightnessLimit)}` : '暂无回读';
+  const outputLabel = !output ? '暂无回读' : output.effect === 'off' ? '灯光已关闭'
+    : `${effectLabels[output.effect]} · ${brightnessText(output.brightness, snapshot.brightnessLimit)}`;
   return <div className="overview">
     <div className="page-heading"><h1>设备概览</h1><div className="button-row">
       {connected && <details className="info-pop"><summary>设备信息 <Info16Regular /></summary>
-        <div className="transport-info">{tabs}<h3>{device.transport === 'wifi' ? '可信无线连接' : 'USB 连接'}</h3>
+        <div className="transport-info">
+          <TabList aria-label="连接方式" selectedValue={device.transport ?? 'usb'}>
+            <Tab value="usb" aria-selected={device.transport !== 'wifi'} disabled>USB</Tab>
+            <Tab value="wifi" aria-selected={device.transport === 'wifi'} disabled>Wi-Fi</Tab>
+          </TabList>
+          <h3>{device.transport === 'wifi' ? '可信无线连接' : 'USB 连接'}</h3>
           <p>{device.endpoint}</p><p>通信超时 {snapshot.diagnostics?.replyTimeouts ?? 0} 次</p>
           <LightReadback compact snapshot={snapshot} />
           {!snapshot.lightOutputSupported && !monitoring && <p className="muted">编辑预览 · {light.effect === 'rainbow' ? '彩虹' : light.color} · 亮度 {brightnessText(light.brightness, snapshot.brightnessLimit)}</p>}
@@ -103,36 +63,7 @@ export function Overview(props: QuickProps) {
         preview={connected && !snapshot.lightOutputSupported && confirmed && (!monitoring || monitorConnected)
           ? monitoring ? { effect: profile?.effect ?? 'centerExpand', color: profile ? lightSwatch(profile) : fallback.color, brightness: monitorBrightness } : light
           : undefined} />
-      {!connected ? <div className="connect-strip">
-        <div className="connection-dock" role="group" aria-label="设备连接方式">
-          <div className="dock-picker" title={wifi ? target : port?.description || portPrompt}>
-            {wifi ? <Wifi120Regular /> : <UsbPlug20Regular />}
-            <strong aria-hidden="true">{wifi ? 'Wi-Fi' : 'USB'} · {target}</strong>
-            <ChevronDown16Regular />
-            {wifi ? <select value={wirelessAddress} disabled={!canConfigure || wirelessLoading} aria-label="已配对的无线设备"
-              onChange={event => setWirelessAddress(event.currentTarget.value)}>
-              <option value="">{wirelessPrompt}</option>
-              {wirelessDevices.map(item => <option key={item.address} value={item.address} disabled={!item.confirmed || item.pendingRepair}>
-                {item.address}{!item.confirmed || item.pendingRepair ? ' · 待验证' : ''}</option>)}
-            </select> : <select value={port?.device ?? ''} disabled={!canConfigure} aria-label="USB 串口"
-              onChange={event => device.settingsChanged({ port: event.currentTarget.value })}>
-              <option value="">{portPrompt}</option>
-              {device.ports.map(item => <option key={item.device} value={item.device}>{item.device} · {item.description}</option>)}
-            </select>}
-          </div>
-          <button className="dock-icon" title={refreshLabel} aria-label={refreshLabel} disabled={!canConfigure || (wifi && wirelessLoading)}
-            onClick={() => wifi ? setWirelessRefresh(value => value + 1) : void device.refresh()}><ArrowSync20Regular /></button>
-          {wifi && <button className="dock-icon" title="配对与设备管理" aria-label="配对与设备管理" disabled={busy}
-            onClick={() => navigate('pairing')}><LinkAdd20Regular />{!wirelessLoading && !wirelessDevices.length && '配对'}</button>}
-          <span className="dock-divider" />
-          <button className="dock-switch" disabled={!canConfigure || device.demo} onClick={() => setConnectionType(wifi ? 'usb' : 'wifi')}>
-            {wifi ? <UsbPlug20Regular /> : <Wifi120Regular />}切换到 {wifi ? 'USB' : 'Wi-Fi'}</button>
-          <button className="dock-connect" disabled={!canConnect}
-            onClick={() => void device.send(wifi ? 'connect-wireless' : 'connect', wifi ? { ...settings, port: wirelessAddress } : settings)}>
-            连接设备<ArrowRight20Regular /></button>
-        </div>
-        {wifi && wirelessError && <p role="alert" className="module-note">{wirelessError}</p>}
-      </div> : <>
+      {!connected ? <ConnectionDock device={device} navigate={navigate} /> : <>
         <div className="device-meta">
           <div>固件版本<b>{snapshot.firmware ? `${snapshot.firmware}${snapshot.firmwareVersion ? '·v' + snapshot.firmwareVersion : ''}` : '未上报'}</b></div>
           <div>当前灯效<b>{outputLabel}</b></div>

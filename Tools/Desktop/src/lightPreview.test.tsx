@@ -1,7 +1,6 @@
+import { LightStrip, previewPixel } from './LightStrip';
 import { act, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { LightStrip } from './Surface';
-import { previewPixel } from './lightPreview';
 
 afterEach(() => vi.unstubAllGlobals());
 

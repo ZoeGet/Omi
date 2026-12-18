@@ -43,6 +43,21 @@ it('requires selection among multiple devices and blocks pending credentials', a
   expect(device.send).toHaveBeenCalledWith('connect-wireless', { ...device.settings, port: '192.0.2.2' });
 });
 
+it('restores Wi-Fi after startup and rejects a saved address that now needs verification', async () => {
+  const address = '192.0.2.1';
+  const device = fixture([{ address, confirmed: true }, { address: '192.0.2.2', confirmed: true }]);
+  const user = userEvent.setup();
+  const view = render(<Overview device={{ ...device, ready: false }} light={draft} navigate={vi.fn()} />);
+  view.rerender(<Overview device={{ ...device, transport: 'wifi', endpoint: address }} light={draft} navigate={vi.fn()} />);
+  const choice = await screen.findByLabelText('已配对的无线设备') as HTMLSelectElement;
+  await waitFor(() => expect(choice.value).toBe(address));
+  vi.mocked(device.request).mockResolvedValue({ ok: true, events: [], result: [{ address, confirmed: true, pendingRepair: true }] });
+  await user.click(screen.getByRole('button', { name: '刷新无线设备' }));
+  await screen.findByRole('option', { name: address + ' · 待验证' });
+  expect(choice.value).toBe('');
+  expect((screen.getByRole('button', { name: '连接设备' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it('offers pairing for an empty list and refreshes saved devices', async () => {
   const device = fixture(); const navigate = vi.fn(); const user = userEvent.setup();
   render(<Overview device={device} light={draft} navigate={navigate} />);

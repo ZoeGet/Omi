@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { brightnessCeiling, brightnessText, lightControls, type LightDraft } from './lighting';
 import { ChevronRight16Regular, WeatherSunny20Regular } from '@fluentui/react-icons';
-import { effectLabels, type Device } from './Surface';
+import { effectLabels, type PageProps } from './Surface';
 
 const glyphs: Record<string, string> = {
   breathe: 'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
@@ -9,8 +9,8 @@ const glyphs: Record<string, string> = {
   centerExpand: 'M9 8a5 5 0 0 0 0 8m6-8a5 5 0 0 1 0 8M6 5a9 9 0 0 0 0 14M18 5a9 9 0 0 1 0 14M12 11v2',
 };
 
-export type QuickProps = {
-  device: Device; light: LightDraft; navigate: (page: string) => void;
+export type QuickProps = PageProps & {
+  light: LightDraft;
   adjust?: (brightness: number) => void; adjusting?: boolean;
   change?: (light: LightDraft) => void; edited?: boolean;
 };
