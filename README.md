@@ -13,6 +13,7 @@
 </p>
 
 <p>
+  <a href="https://github.com/ZoeGet/Omi/releases/latest">上位机下载</a> ·
   <a href="Tools/Desktop/QUICK_START.md">使用指南</a> ·
   <a href="#可以做什么--features">功能介绍</a> ·
   <a href="Firmware/README.md">固件开发</a> ·
