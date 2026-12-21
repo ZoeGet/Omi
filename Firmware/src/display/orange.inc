@@ -1,8 +1,3 @@
-//  复用主绘图器的裁剪区、字模和分块缓冲 / Reuse the renderer's clip region, glyphs and tile buffer
-constexpr uint16_t kCream = LCD::Display::color565(255, 245, 211);
-constexpr uint16_t kRunning = LCD::Display::color565(163, 37, 18);
-constexpr uint16_t kWaiting = LCD::Display::color565(114, 63, 13);
-
 void sprite(const Sprites::Sprite& image) {
   if (gX >= image.x + image.width || gX + gWidth <= image.x) return;
   const int right = std::min(gX + gWidth, image.x + image.width);
@@ -31,17 +26,7 @@ void indicators() {
       }
     }
   }
-  char value[8] = "--%";
-  if (gState.batteryValid) std::snprintf(value, sizeof(value), "%u%%", unsigned(gState.battery));
-  const int x = 373 - textWidth(value, 14);
-  if (gState.externalPower) {
-    static constexpr uint8_t bolt[][2] = {
-        {6, 2}, {5, 3}, {4, 3}, {3, 4}, {2, 4}, {1, 5}, {0, 10},
-        {0, 9}, {4, 4}, {4, 3}, {3, 3}, {3, 2}, {2, 2}, {2, 1}};
-    int y = 9;
-    for (const auto& row : bolt) rect(x - 13 + row[0], y++, row[1], 1, kText);
-  }
-  text(value, x, 21);
+  batteryPercent(21, 9, kText, kText);
   rect(380, 10, 24, 12, kText, 3);
   rect(405, 14, 2, 4, kText);
   rect(381, 11, 22, 10, kBackground, 2);
@@ -52,9 +37,9 @@ void indicators() {
 
 void dashboard() {
   sprite(Sprites::kSmile);
-  rect(17, 9, 176, 27, kCream, 13);
+  rect(17, 9, 176, 27, kSurface, 13);
   centered(gState.timeValid ? gState.date : gState.provisioning ? "配网中" : "等待联网校时",
-           28, 16, kText, 17, 193);
+           28, 16, kWaiting, 17, 193);
   centered(gState.clock, 98, 74, kText, 10, 211);
   sprite(Sprites::kThermo);
   sprite(Sprites::kDrop);
@@ -114,7 +99,7 @@ void tasks() {
   text("每周限额·剩余", 132, 22, 16);
   if (gTasks.weeklyRemaining >= 0) {
     std::snprintf(label, sizeof(label), "%u%%", unsigned(gTasks.weeklyRemaining));
-    text(label, 240, 21);
+    text(label, 240, 21, 14, kWaiting);
   } else text("--%", 240, 21);
 #endif
   if (!gTasks.available || !gTasks.active) {
@@ -134,14 +119,14 @@ void tasks() {
     }
   }
   sprite(Sprites::kList);
-  rect(10, 33, 291, 102, kCream, 11);
+  rect(10, 33, 291, 102, kSurface, 11);
   const int count = std::min(4, int(gTasks.active));
   int row = 0;
   for (const auto& card : gTasks.cards) {
     if (!card.used || row >= count) continue;
     const int y = taskRowCenter(row);
-    if (row) rect(22, 33 + row * 102 / count, 261, 1, LCD::Display::color565(236, 214, 168));
-    rect(20, y - 8, 17, 17, card.waiting ? kBackground : LCD::Display::color565(255, 220, 193), 8);
+    if (row) rect(22, 33 + row * 102 / count, 261, 1, kLine);
+    rect(20, y - 8, 17, 17, card.waiting ? kBackground : LCD::Display::color565(74, 36, 30), 8);
     statusIcon(28, y, card.waiting);
     taskTitle(&card - gTasks.cards, 44, y - 8);
     const auto color = card.waiting ? kWaiting : kRunning;
@@ -151,7 +136,7 @@ void tasks() {
   }
   if (gTasks.active > 4) {
     std::snprintf(label, sizeof(label), "+%u 更多", unsigned(gTasks.active - 4));
-    rect(311, 31, 79, 22, kCream, 7);
+    rect(311, 31, 79, 22, kSurface, 7);
     centered(label, 47, 14, kText, 311, 390);
   }
 }
@@ -166,7 +151,7 @@ void pairing() {
       text("配对未就绪", 21, 65, 18, kRunning);
       text("请稍后重试", 21, 98, 18);
     } else {
-      rect(16, 60, 191, 40, kCream, 12);
+      rect(16, 60, 191, 40, kSurface, 12);
       centered(gState.pairingNotice, 87, 18, kText, 16, 207);
     }
     return;
@@ -178,13 +163,13 @@ void pairing() {
   text(gState.pairingAddress[0] ? gState.pairingAddress : "--", 46, kAddressBaseline, kAddressSize);
   char code[8];
   std::snprintf(code, sizeof(code), "%.3s %.3s", gState.pairingCode, gState.pairingCode + 3);
-  text(code, 18, 102, 46);
-  rect(12, 111, 222, 23, kCream, 11);
+  text(code, 18, 102, 46, kWaiting);
+  rect(12, 111, 222, 23, kSurface, 11);
   text("短按 Function 取消", 19, 128);
   char timer[8];
   std::snprintf(timer, sizeof(timer), "%02u:%02u", gState.pairingSeconds / 60, gState.pairingSeconds % 60);
   rect(160, 116, 13, 13, kText, 6);
-  rect(161, 117, 11, 11, kCream, 5);
+  rect(161, 117, 11, 11, kSurface, 5);
   rect(166, 119, 1, 4, kText);
   rect(166, 122, 3, 1, kText);
   text(timer, 178, 128, 16);

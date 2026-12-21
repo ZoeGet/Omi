@@ -11,7 +11,7 @@ async function generate() {
       const c=document.createElement('canvas')
       c.width=428; c.height=142
       const g=c.getContext('2d')
-      const fg='#352123',bg='#ffcf5b',pi=Math.PI
+      const fg='#fff7e7',bg='#000000',pi=Math.PI
       g.lineJoin='round'; g.lineCap='round'
       function rect(x,y,w,h,f,r=0,s,l=1){g.beginPath();g.roundRect(x,y,w,h,r);paint(f,s,l)}
       function paint(f,s,l){if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=l;g.stroke()}}
@@ -30,6 +30,7 @@ async function generate() {
        local(x,y,r/10,()=>path('M0 -12 Q1 -1 10 0 Q1 1 0 12 Q-1 1 -10 0 Q-1 -1 0 -12',color))
       }
       function cat(cx,cy,z,pose='smile'){
+       g.save();g.beginPath();g.roundRect(cx-98*z,cy-50*z,196*z,122*z,7*z);g.clip()
        const ink='#412322',fur='#ff9244',cream='#fff7db',pink='#ff9e81'
        local(cx,cy,z,()=>{
        g.rotate(-.036)
@@ -54,24 +55,25 @@ async function generate() {
        path('M-6 27Q0 25 6 27Q3 35 0 34Q-3 35 -6 27',ink)
        path('M-11 37Q-6 44 0 35Q6 44 11 37',null,ink,2.8)
        if(pose==='happy'||pose==='smile')path('M-6 40 Q0 57 6 40 Q0 37 -6 40','#f78673',ink,2.2)
-       if(pose==='sleep'){path('M-95 -28h8l-8 8h8 M-85 -43h10l-10 11h10',null,ink,2.5)}
+       if(pose==='sleep'){path('M-95 -28h8l-8 8h8 M-85 -43h10l-10 11h10',null,fg,2.5)}
        })
-       rect(cx-94*z,cy+61*z,190*z,70*z,cream,10*z,ink,3*z)
+       rect(cx-94*z,cy+61*z,190*z,11*z,cream,5*z,ink,3*z)
        for(let a of [-1,1])local(cx+41*a*z,cy+61*z,z,()=>{
         path('M-17 0Q-14 -17 -1 -15Q16 -16 17 0 Q18 9 10 9H-9Q-17 9 -17 0',cream,ink,3)
         path('M-5 8V3M5 8V3',null,ink,2)
        })
+       g.restore()
       }
       function catBase(pose){
        rect(0,0,428,142,bg)
-       circ(348,127,95,'#ffb339')
+       circ(322,83,51,'#452511')
        if(pose!=='sleep'){star(240,53,7,'#fff8e5');star(225,69,4,'#fff8e5')};star(404,47,6,'#fff8e5')
-       cat(322,79,1,pose)
+       cat(322,71,.88,pose)
       }
       function smallCat(){
        local(27,15,.68,()=>{
-       path('M-13 6L-14 -11L-5 -6Q0 -8 5 -6L14 -11L13 6Q12 16 0 16Q-12 16 -13 6','#ff953a',fg,2)
-       face(0,4,.48,fg)
+       path('M-13 6L-14 -11L-5 -6Q0 -8 5 -6L14 -11L13 6Q12 16 0 16Q-12 16 -13 6','#ff953a','#412322',2)
+       face(0,4,.48,'#412322')
        })
       }
 
@@ -98,11 +100,11 @@ async function generate() {
       sprite('List',302,37,126,105,()=>{
         star(392,55,6,'#fff8ea')
         star(325,68,4,'#fff8ea')
-        cat(362,94,.72,'smile')
+        cat(362,91,.59,'smile')
       })
       sprite('Logo',14,4,26,24,smallCat)
-      sprite('Thermo',16,107,24,28,()=>icon(28,121,true,fg,.95))
-      sprite('Drop',122,107,23,28,()=>icon(133,121,false,fg,.95))
+      sprite('Thermo',16,107,24,28,()=>icon(28,121,true,'#ff9762',.95))
+      sprite('Drop',122,107,23,28,()=>icon(133,121,false,'#75d5ff',.95))
       sprite('Wifi',293,5,25,21,()=>local(305,16,1,()=>{
         path('M-9 -3 Q0 -11 9 -3 M-6 0 Q0 -5 6 0 M-3 3 Q0 0 3 3',null,fg,2)
         circ(0,6,1.4,fg)

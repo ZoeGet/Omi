@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
     Omi::UI::begin();
     const Frame home = snapshot();
     if (argc > 2) dump((std::string(argv[2]) + ".home").c_str());
-    const uint16_t background = Omi::LCD::Display::color565(8, 12, 17);
+    const uint16_t background = Omi::LCD::Display::color565(0, 0, 0);
     for (int y = 113; y < 133; ++y) for (int x = 12; x < 90; ++x)
       require(lcd.pixels[y * 428 + x] == background, "no caption below face");
     auto before = snapshot();

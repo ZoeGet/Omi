@@ -21,6 +21,11 @@ Frame checkedFrame() {
   std::copy_n(lcd.pixels, frame.size(), frame.begin());
   Omi::UI::begin();
   assert(std::equal(frame.begin(), frame.end(), lcd.pixels));
+  //  装壳后四边应与面板黑边相接 / Keep all four edges black against the bezel
+  for (size_t i = 0; i < frame.size(); ++i) {
+    if (i % 428 == 0 || i % 428 == 427 || i / 428 == 0 || i / 428 == 141)
+      assert(frame[i] == 0);
+  }
   return frame;
 }
 
@@ -62,8 +67,8 @@ int main() {
   };
   const auto idle = show();
   //  周额度中文应保留抗锯齿的中间色 / The weekly label must retain intermediate coverage levels
-  const auto background = lcd.color565(255, 207, 91);
-  const auto foreground = lcd.color565(53, 33, 35);
+  const auto background = lcd.color565(0, 0, 0);
+  const auto foreground = lcd.color565(255, 247, 231);
   unsigned edges = 0;
   for (int y = 4; y < 26; ++y)
     for (int x = 132; x < 196; ++x)

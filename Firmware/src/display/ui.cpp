@@ -15,19 +15,17 @@ namespace Omi { namespace UI {
 namespace {
 constexpr int kWidth = LCD::kPanelHeight;
 constexpr int kHeight = LCD::kPanelWidth;
-#if OMI_DEVICE_APP
-constexpr uint16_t kBackground = LCD::Display::color565(255, 207, 91);
-constexpr uint16_t kText = LCD::Display::color565(53, 33, 35);
-#else
+constexpr uint16_t kBackground = LCD::Display::color565(0, 0, 0);
+constexpr uint16_t kText = LCD::Display::color565(255, 247, 231);
+constexpr uint16_t kSurface = LCD::Display::color565(31, 28, 27);
+constexpr uint16_t kRunning = LCD::Display::color565(255, 125, 102);
+constexpr uint16_t kWaiting = LCD::Display::color565(255, 205, 93);
+constexpr uint16_t kLine = LCD::Display::color565(65, 60, 56);
+#if !OMI_DEVICE_APP
 constexpr int kPairingDividerX = 228;
-constexpr uint16_t kBackground = LCD::Display::color565(8, 12, 17);
-constexpr uint16_t kSurface = LCD::Display::color565(21, 28, 36);
-constexpr uint16_t kLine = LCD::Display::color565(39, 49, 59);
-constexpr uint16_t kText = LCD::Display::color565(237, 241, 243);
-constexpr uint16_t kMuted = LCD::Display::color565(183, 197, 208);
-constexpr uint16_t kAccent = LCD::Display::color565(113, 225, 209);
-constexpr uint16_t kRed = LCD::Display::color565(255, 139, 135);
-constexpr uint16_t kAmber = LCD::Display::color565(244, 199, 107);
+constexpr uint16_t kMuted = LCD::Display::color565(205, 193, 174);
+constexpr uint16_t kAccent = kWaiting;
+
 #endif
 
 //  复用原任务卡大小的静态缓冲，所有页面先合成再传输 / Reuse the original card-sized static buffer; composite every page region before transfer
@@ -185,6 +183,22 @@ void monochrome(const uint8_t* pixels, int x, int y, int width, int height, uint
   }
 }
 
+#if OMI_POWER_UI
+void batteryPercent(int baseline, int boltY, uint16_t missingColor, uint16_t boltColor) {
+  char value[8] = "--%";
+  if (gState.batteryValid) std::snprintf(value, sizeof(value), "%u%%", unsigned(gState.battery));
+  const int x = 373 - textWidth(value, 14);
+  if (gState.externalPower) {
+    //  闪电每行的起点和宽度，距百分比 3 像素 / Bolt row offsets and widths, leaving 3 pixels before the percentage
+    static constexpr uint8_t bolt[][2] = {
+        {6, 2}, {5, 3}, {4, 3}, {3, 4}, {2, 4}, {1, 5}, {0, 10},
+        {0, 9}, {4, 4}, {4, 3}, {3, 3}, {3, 2}, {2, 2}, {2, 1}};
+    for (const auto& row : bolt) rect(x - 13 + row[0], boltY++, row[1], 1, boltColor);
+  }
+  text(value, x, baseline, 14, gState.batteryValid ? kText : missingColor);
+}
+#endif
+
 #if OMI_DEVICE_APP
 #include "orange.inc"
 #else
@@ -229,18 +243,7 @@ void header(Page current) {
   }
   text(label, layout.labelX, 19, 14, kMuted);
 #if OMI_POWER_UI
-  if (gState.batteryValid) std::snprintf(label, sizeof(label), "%u%%", unsigned(gState.battery));
-  const char* percent = gState.batteryValid ? label : "--%";
-  const int percentX = 373 - textWidth(percent, 14);
-  if (gState.externalPower) {
-    //  闪电各行的起点和宽度，图标右侧与电量间隔 3 像素 / Bolt row offsets and widths, leaving 3 pixels before the percentage
-    static constexpr uint8_t bolt[][2] = {
-        {6, 2}, {5, 3}, {4, 3}, {3, 4}, {2, 4}, {1, 5}, {0, 10},
-        {0, 9}, {4, 4}, {4, 3}, {3, 3}, {3, 2}, {2, 2}, {2, 1}};
-    int y = 6;
-    for (const auto& row : bolt) rect(percentX - 10 - 3 + row[0], y++, row[1], 1, kAccent);
-  }
-  text(percent, percentX, 19, 14, gState.batteryValid ? kText : kMuted);
+  batteryPercent(19, 6, kMuted, kAccent);
 #elif OMI_POWER_PROBE
   if (gState.centivolts) {
     std::snprintf(label, sizeof(label), "%u.%02uV", gState.centivolts / 100U, gState.centivolts % 100U);
@@ -254,7 +257,7 @@ void header(Page current) {
   rect(380, 7, 24, 12, kLine, 3);
   rect(405, 11, 2, 4, kMuted);
   if (gState.batteryValid) {
-    const auto color = gState.battery <= 20 ? kRed : gState.battery <= 40 ? kAmber : kAccent;
+    const auto color = gState.battery <= 20 ? kRunning : kAccent;
     rect(382, 9, (20 * gState.battery + 50) / 100, 8, color, 1);
   } else text("?", 389, 17, 11, kMuted);
   rect(12, 25, 404, 1, kLine);
@@ -275,13 +278,13 @@ void dashboard() {
 }
 
 void tasks() {
-  if (!gTasks.available) { centered("无任务", 83, 14, kAmber); return; }
+  if (!gTasks.available) { centered("无任务", 83, 14, kWaiting); return; }
   if (!gTasks.active) { centered("暂无活动任务", 83, 14, kMuted); return; }
   for (unsigned i = 0; i < 4; ++i) {
     const auto& card = gTasks.cards[i];
     if (!card.used) continue;
     const int x = 12 + (i % 2) * 208, y = 31 + (i / 2) * 49;
-    const auto color = card.waiting ? kAmber : kRed;
+    const auto color = card.waiting ? kWaiting : kRunning;
     rect(x, y, 196, 45, kSurface, 7);
     rect(x, y + 9, 3, 29, color, 1);
     bool ink = false;
@@ -297,7 +300,7 @@ void tasks() {
   if (gTasks.active > 4) {
     char more[32];
     std::snprintf(more, sizeof(more), "+%u %s", gTasks.active - 4, "更多活动任务");
-    text(more, 12, 139, 14, kAmber);
+    text(more, 12, 139, 14, kWaiting);
   }
 }
 
@@ -320,7 +323,7 @@ void pairing() {
   rect(12, 103, kWidth - 24, 1, kLine);
   char remaining[32];
   std::snprintf(remaining, sizeof(remaining), "%02u:%02u %s", gState.pairingSeconds / 60, gState.pairingSeconds % 60, "后失效");
-  text(remaining, kWidth - 19 - textWidth(remaining, 14), 125, 14, kAmber);
+  text(remaining, kWidth - 19 - textWidth(remaining, 14), 125, 14, kWaiting);
 }
 
 void drawPage() {

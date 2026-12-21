@@ -33,8 +33,8 @@ void checkPartial(const Frame& before, int left, int right) {
 }
 
 void checkBolt(int percentX) {
-  const auto background = lcd.color565(8, 12, 17);
-  const auto accent = lcd.color565(113, 225, 209);
+  const auto background = lcd.color565(0, 0, 0);
+  const auto accent = lcd.color565(255, 205, 93);
   for (int y = 4; y < 23; ++y) {
     for (int x = 322; x < percentX; ++x) {
       const auto pixel = lcd.pixels[y * 428 + x];
@@ -46,7 +46,7 @@ void checkBolt(int percentX) {
 
 int main() {
   using namespace Omi::UI;
-  const auto background = lcd.color565(8, 12, 17);
+  const auto background = lcd.color565(0, 0, 0);
   setNetworkStatus(true, false, nullptr);
   setBatteryStatus(3, true);
   begin();
