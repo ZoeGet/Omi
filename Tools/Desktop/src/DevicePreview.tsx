@@ -26,7 +26,7 @@ function ClockFace({ device, status, draft }: { device: Device; status: string; 
     : live && !device.demo ? `${connection} 已连接` : connection;
   return <svg className="lcd-face" viewBox="0 0 428 142" preserveAspectRatio="none"
     role="img" aria-label={`橘子设备示意图，电脑时间 ${date} ${time}，${link} ${detail}`}>
-    <text x="105" y="28" fontSize="16">{date}</text>
+    <text className="lcd-date" x="105" y="28" fontSize="16">{date}</text>
     <text x="110" y="99" className="lcd-time">{time}</text>
     <text x="106" y="128" fontSize="18" className="lcd-status">{detail}</text>
     <text x="405" y="22" fontSize="16" textAnchor="end">{link}</text>
