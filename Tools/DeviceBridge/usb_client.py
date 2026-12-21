@@ -8,6 +8,22 @@ from host_session import HostSession
 DISCOVERY = b"\n@OMI ?\n"
 
 
+def usb_stream(port, read_timeout, write_timeout):
+    import serial
+    stream = serial.Serial()
+    stream.port, stream.baudrate = port, 115200
+    stream.dtr = stream.rts = False
+    stream.timeout = read_timeout
+    stream.write_timeout = write_timeout
+    return stream
+
+
+def reopen_usb(stream):
+    if stream.is_open:
+        stream.close()
+    stream.open()
+
+
 class UsbClient:
     def __init__(self, stream, limits, *, timeout_seconds, retries, clock=time.monotonic, on_bytes=None):
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0 or type(retries) is not int or retries < 0:

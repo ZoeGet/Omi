@@ -8,7 +8,7 @@ import time
 
 from protocol import Limits, serial_frame
 from bridge import Health, positive_seconds
-from usb_client import UsbClient
+from usb_client import UsbClient, usb_stream
 
 
 def probe_parser(description, *, log=True):
@@ -27,13 +27,7 @@ def probe_parser(description, *, log=True):
 
 
 def serial_stream(args):
-    import serial
-    stream = serial.Serial()
-    stream.port, stream.baudrate = args.port, 115200
-    stream.dtr = stream.rts = False
-    stream.timeout = min(args.timeout_seconds, 0.1)
-    stream.write_timeout = args.timeout_seconds
-    return stream
+    return usb_stream(args.port, min(args.timeout_seconds, 0.1), args.timeout_seconds)
 
 
 def snapshot(revision, validity_ms, challenge=None, *, status="working"):

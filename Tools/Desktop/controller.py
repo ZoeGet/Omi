@@ -10,7 +10,7 @@ from collector import default_monitor_root
 from state_view import LifecycleReader
 from protocol import Limits, ProtocolError, validate_light, validate_monitor_profile
 from host_session import HostSession
-from usb_client import UsbClient
+from usb_client import UsbClient, reopen_usb, usb_stream
 from weekly_quota import WeeklyQuota
 
 MAX_JSON_BYTES = 4096
@@ -221,17 +221,8 @@ def _open_control(stream, root, bindings, reopen, health=None):
 
 
 def open_usb(port, root, bindings):
-    import serial
-    stream = serial.Serial()
-    stream.port, stream.baudrate = port, 115200
-    stream.dtr = stream.rts = False
-    stream.timeout = INTERVAL_SECONDS
-    stream.write_timeout = TIMEOUT_SECONDS
-    def reopen():
-        if stream.is_open:
-            stream.close()
-        stream.open()
-    return _open_control(stream, root, bindings, reopen, Health(MAX_JSON_BYTES + 8))
+    stream = usb_stream(port, INTERVAL_SECONDS, TIMEOUT_SECONDS)
+    return _open_control(stream, root, bindings, lambda: reopen_usb(stream), Health(MAX_JSON_BYTES + 8))
 
 
 def open_wifi(address, root, bindings):

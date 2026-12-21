@@ -11,7 +11,7 @@ import threading
 import time
 
 from protocol import Limits, ProtocolError, SnapshotMapper, encode, envelope
-from usb_client import UsbClient
+from usb_client import UsbClient, reopen_usb, usb_stream
 from task_cards import TaskCards
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "CodexMonitor"))
@@ -370,18 +370,9 @@ def main():
         parser.error("Physical monitor LEDs require explicit freshness and process bindings")
     limits = Limits(args.max_json_bytes, args.max_sessions)
     health = Health(limits.max_json_bytes + 8)
-    import serial
-    stream = serial.Serial()
-    stream.port, stream.baudrate = args.port, 115200
-    stream.dtr = stream.rts = False
-    stream.timeout = min(args.timeout_seconds, args.interval_seconds)
-    stream.write_timeout = args.timeout_seconds
+    stream = usb_stream(args.port, min(args.timeout_seconds, args.interval_seconds), args.timeout_seconds)
     client = UsbClient(stream, limits, timeout_seconds=args.timeout_seconds, retries=args.retries,
                        on_bytes=health.feed)
-    def reopen():
-        if stream.is_open:
-            stream.close()
-        stream.open()
     if args.max_age_seconds is None:
         reader = lambda: read_view(args.root)
     else:
@@ -389,7 +380,7 @@ def main():
             return read_bound_view(args.root, read_bindings(args.process_bindings), max_age_seconds=args.max_age_seconds)
     delivery_reserve = ((args.timeout_seconds + stream.write_timeout) * (args.retries + 1)
                         if args.max_age_seconds is not None else 0)
-    bridge = Bridge(client, reader, interval_seconds=args.interval_seconds, reopen=reopen,
+    bridge = Bridge(client, reader, interval_seconds=args.interval_seconds, reopen=lambda: reopen_usb(stream),
                     allow_fresh_display=args.max_age_seconds is not None,
                     delivery_reserve_seconds=delivery_reserve)
     stopping = threading.Event()
