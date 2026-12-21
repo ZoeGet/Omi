@@ -1,4 +1,4 @@
-param([string]$Python = "python", [string]$MbedTlsSource = "", [string]$OutputRoot = "")
+﻿param([string]$Python = "python", [string]$MbedTlsSource = "", [string]$OutputRoot = "")
 $ErrorActionPreference = "Stop"
 $version = (Get-Content -LiteralPath "$PSScriptRoot/package.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Invalid package version" }
@@ -14,8 +14,9 @@ if (-not $OutputRoot) { $OutputRoot = Join-Path $PSScriptRoot "release/$version"
 $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
 $releaseDirectory = Join-Path $OutputRoot "Omi"
 $archive = Join-Path $OutputRoot "Omi-Windows-$version.zip"
-$notes = "RELEASE_NOTES_V$version.md"
-if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $notes) -PathType Leaf)) { throw "Missing $notes" }
+$notes = Join-Path $PSScriptRoot "CHANGELOG.md"
+$latest = Get-Content -LiteralPath $notes -Encoding UTF8 | Where-Object { $_ -match '^## ' } | Select-Object -First 1
+if ($latest -cne "## $version") { throw "CHANGELOG.md must start with version $version" }
 if ((Test-Path -LiteralPath $releaseDirectory) -or (Test-Path -LiteralPath $archive)) {
     throw "Package already exists. Use -OutputRoot with a fresh directory."
 }
@@ -42,11 +43,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/target/release/omi-desktop.exe") `
         -Destination (Join-Path $releaseDirectory "Omi.exe") -Force
     Copy-Item -LiteralPath $helperDirectory -Destination (Join-Path $PSScriptRoot "src-tauri/target/release") -Recurse -Force
-    foreach ($name in @($notes, "QUICK_START.md", "README.md", "RELEASE_NOTES_V1.0.1.md", "RELEASE_NOTES_V1.0.md", "THIRD_PARTY_NOTICES.md")) {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $releaseDirectory -Force
-    }
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/icons/README.md") -Destination (Join-Path $releaseDirectory "APP_ICON_SOURCE.md") -Force
-    Copy-Item -LiteralPath (Join-Path $toolsDirectory "../LICENSE") -Destination (Join-Path $releaseDirectory "LICENSE.txt") -Force
+    $docs = Join-Path $releaseDirectory "docs"
+    $licenses = Join-Path $releaseDirectory "licenses"
+    New-Item -ItemType Directory -Path $docs, $licenses | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "QUICK_START.md") -Destination (Join-Path $releaseDirectory "使用说明.md")
+    Copy-Item -LiteralPath $notes -Destination $docs
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "THIRD_PARTY_NOTICES.md") -Destination $licenses
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "src-tauri/icons/README.md") -Destination (Join-Path $licenses "APP_ICON_SOURCE.md")
+    Copy-Item -LiteralPath (Join-Path $toolsDirectory "../LICENSE") -Destination (Join-Path $licenses "LICENSE.txt")
     $sourceCommit = & git -C $toolsDirectory rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw "Cannot identify source commit" }
     $sourceChanges = & git -C $toolsDirectory status --porcelain --untracked-files=normal
@@ -57,11 +61,13 @@ try {
         "Baseline source: https://github.com/ZoeGet/Omi/tree/$sourceCommit"
         "Working tree modified: $([bool]$sourceChanges)"
         "A modified worktree requires additional source changes to reproduce this package."
-    ) | Set-Content -LiteralPath (Join-Path $releaseDirectory "SOURCE_VERSION.txt") -Encoding UTF8
-    & $Python (Join-Path $PSScriptRoot "collect_licenses.py") --output $releaseDirectory
+    ) | Set-Content -LiteralPath (Join-Path $docs "SOURCE_VERSION.txt") -Encoding UTF8
+    & $Python (Join-Path $PSScriptRoot "collect_licenses.py") --output $licenses
     if ($LASTEXITCODE -ne 0) { throw "Dependency license collection failed" }
     Compress-Archive -LiteralPath $releaseDirectory -DestinationPath $archive
-    Get-FileHash -LiteralPath $archive -Algorithm SHA256
+    $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$digest  $(Split-Path -Leaf $archive)" | Set-Content -LiteralPath (Join-Path $OutputRoot "SHA256SUMS.txt") -Encoding ASCII
+    Write-Output $digest
     Write-Output $releaseDirectory
 } finally {
     Pop-Location

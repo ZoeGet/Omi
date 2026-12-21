@@ -28,8 +28,8 @@
 
 使用 Windows x64 和 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。便携包已带 Python 运行环境，无需安装开发工具。只有任务监控需要本机 Codex。
 
-1. 拿到 `Omi-Windows-1.0.2.zip` 后，右键选择“全部解压”。如果拿到的是仓库源码，请按 [README 的构建步骤](README.md#源码结构与构建)先生成便携包。
-2. 打开解压后的 `Omi` 文件夹，双击 `Omi.exe`。请保留相邻的 `omi-device` 文件夹和许可文件。
+1. 拿到 `Omi-Windows-1.0.2.zip` 后，右键选择“全部解压”。如果拿到的是仓库源码，请按 [README 的构建步骤](https://github.com/ZoeGet/Omi/blob/main/Tools/Desktop/README.md#源码结构与构建)先生成便携包。
+2. 打开解压后的 `Omi` 文件夹，双击 `Omi.exe`。保留相邻的 `omi-device` 后台目录。更新记录和构建来源在 `docs/`，软件及第三方许可在 `licenses/`。
 3. 若想在没有设备时预览，先退出已运行的 Omi，在该文件夹打开 PowerShell，运行 `./Omi.exe --demo`。使用实物前，从托盘退出，再正常打开 `Omi.exe`。
 
 按 **Ctrl+K** 可搜索功能。在“设置”中可选择浅色、深色或跟随系统。关闭窗口默认隐藏到托盘，监控会继续。要完全退出，请右键托盘图标选择“退出软件”。

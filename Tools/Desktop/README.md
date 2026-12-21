@@ -1,6 +1,6 @@
 # Omi Windows 控制中心
 
-**Windows x64 · 1.0.2**　[快速开始](QUICK_START.md) · [本版说明](RELEASE_NOTES_V1.0.2.md) · [源码构建](#源码结构与构建)
+**Windows x64 · 1.0.2**　[快速开始](QUICK_START.md) · [更新日志](CHANGELOG.md) · [源码构建](#源码结构与构建)
 
 控制中心通过 USB 或已配对的局域网连接 Omi。灯光可以单独使用。要把 Codex 任务送到设备，还需要本机运行的 Codex 和已经确认的监控组件。
 
@@ -111,4 +111,4 @@ npm run build
 
 打包默认输出到 `release/<版本>/`，包括 `Omi/` 和 `Omi-Windows-<版本>.zip`。再次打包同一版本时，用 `-OutputRoot` 指向新的目录，保留原包。脚本核对 npm、Cargo 和 Tauri 版本并输出 ZIP 的 SHA256。单独复制内部程序不能运行。浏览器预览 `npm run dev` 仅监听本机，不能操作设备。运行 `Omi.exe --demo` 可使用模拟设备。Tauri 开发模式需先把 `build/helper/omi-device/` 复制至 `src-tauri/target/debug/`。
 
-便携包包含 Python、串口与 WSS 依赖、原生 PAKE DLL、`LICENSE.txt` 和第三方许可。`SOURCE_VERSION.txt` 记录构建时的 Git 基线提交、源码链接和工作树状态。依赖及许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+便携包包含 Python、串口与 WSS 依赖、原生 PAKE DLL、`LICENSE.txt` 和第三方许可。根目录提供 `使用说明.md`，`docs/CHANGELOG.md` 按版本从新到旧排列，`licenses/` 收录许可与图标说明。`docs/SOURCE_VERSION.txt` 记录构建时的 Git 基线提交、源码链接和工作树状态。依赖及许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -19,6 +19,10 @@ class DesktopReleaseTests(unittest.TestCase):
             cargo = (tauri / filename).read_text(encoding="utf-8")
             self.assertIn('name = "' + manifest["name"] + '"\nversion = "' + version + '"', cargo)
         self.assertRegex(version, r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
-        notes = DESKTOP / f"RELEASE_NOTES_V{version}.md"
-        self.assertIn(version, notes.read_text(encoding="utf-8").splitlines()[0])
+        notes = (DESKTOP / "CHANGELOG.md").read_text(encoding="utf-8")
+        versions = [line[3:] for line in notes.splitlines() if line.startswith("## ")]
+        self.assertEqual(versions[0], version)
+        self.assertEqual(len(versions), len(set(versions)))
+        stable = [tuple(map(int, v.split("."))) for v in versions if "-" not in v]
+        self.assertEqual(stable, sorted(stable, reverse=True))
         self.assertIn(f"Omi-Windows-{version}.zip", (DESKTOP / "QUICK_START.md").read_text(encoding="utf-8"))
