@@ -17,7 +17,9 @@ python Firmware/scripts/generate_ui_font.py <本地字体路径> --check
 
 生成器先核对源字体的 SHA256。`LABELS` 包含“每周限额·剩余”“短按 Function 取消”等固定文案，`SIZES` 定义各字号的字符集。修改文案后，请同步更新字符集并重新生成头文件。
 
-## 橘子主题
+## 黑底橘猫主题
+
+仪表盘、任务页和配对页共用纯黑底色。颜色和字模混合逻辑见 [ui.cpp](../../src/display/ui.cpp)，图标、任务列表和配对页布局见 [orange.inc](../../src/display/orange.inc)。调整插画时请复核猫爪、星星和图标的边缘，避免旧背景色残留。桌面预览使用独立的 [SVG](../../../Tools/Desktop/src/orange-clock.svg)，修改设备插画后需要同步核对。
 
 时钟使用 74 像素数字，配对码使用 46 像素数字。字模生成器为这两个字号增加描边。配对页的 IP 标签和地址共用 24 像素字模和同一条基线。
 

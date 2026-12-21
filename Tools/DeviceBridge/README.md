@@ -7,7 +7,7 @@
 | `protocol.py` | 有界解码、信封/快照校验、会话别名及有效期转换 |
 | `host_session.py` | USB、Wi-Fi 和模拟连接共用的握手、能力协商与应答校验 |
 | `simulator.py`、`demo.py` | 无设备模拟与重试/过期验证 |
-| `usb_client.py`、`bridge.py` | USB 确认/重连和真实 Hook 状态桥接 |
+| `usb_client.py`、`bridge.py` | 共用串口配置与重开、请求确认和 Hook 状态桥接 |
 | `wss_stream.py` | 已认证 WSS 字节流适配，复用 USB 的确认、重试及状态桥接 |
 
 `omi`（默认）和 `omi-debug` 均支持 USB 任务与灯光控制、20 ms 短信号过滤、Function 键配对、认证 WSS、`lightOutput` 和 `weeklyQuota`。USB 有效监控优先，释放后可由无线接续。诊断版多出的串口日志保持独立，不改变协议。
@@ -38,7 +38,7 @@
 ## 握手与确认 / Handshake and acknowledgements
 
 1. USB 通过 `\n@OMI ?\n` 发起探测，设备返回 welcome。模拟器调用 `open()` 创建连接。
-2. PCB_1 在 `welcome.body` 中提供 `firmware`（`omi` 或 `omi-debug`）和 `firmwareVersion`（固件的 `PROJECT_VER`）。每次重新连接时，桌面端从本次握手读取固件信息。welcome 返回 `operations`、`maxJsonBytes`、`maxSessions`、`leaseMs`。主机取双方资源上限的较小值。PCB_1 支持 hello、heartbeat、snapshot、release、light 和 monitorProfile。`monitorLights=true` 表示支持监控灯效，`monitorGreenOff=true` 表示使用绿色回退和监控断联关灯策略。
+2. PCB_1 在 `welcome.body` 中提供 `firmware`（`omi` 或 `omi-debug`）和 `firmwareVersion`（[platformio.ini](../../Firmware/platformio.ini) 中的 `OMI_FIRMWARE_VERSION`）。每次重新连接时，桌面端从本次握手读取固件信息。welcome 返回 `operations`、`maxJsonBytes`、`maxSessions`、`leaseMs`。主机取双方资源上限的较小值。PCB_1 支持 hello、heartbeat、snapshot、release、light 和 monitorProfile。`monitorLights=true` 表示支持监控灯效，`monitorGreenOff=true` 表示使用绿色回退和监控断联关灯策略。
    `brightnessLimit` 为 0–255 的整数，约束本地和监控输出亮度。
 3. 主机发送序号 1 的 hello，正文严格为 `{"protocol":1}`，确认后才能发送其他操作。
 4. 每条 ack 回显 boot/channel/session/seq 和 `command`，包含 `ok`、`code`、`duplicate`、`state`。主机检查关联标识与状态结构，不接受其他连接的确认。
@@ -59,7 +59,7 @@ USB 和 Wi-Fi 共用快照解析。固件按槽位从小到大排列卡片，跳
 
 任务标题仅从本机 `CODEX_HOME/session_index.jsonl`（默认 `~/.codex`）按会话 ID 读取，使用 Windows 系统字体栅格化并省略长标题；不读取聊天正文、提示词或工具内容，不写入采集记录，不在设备日志或桥接报告保存标题。标题索引缺失、损坏或超过 2 MiB 时回退为连接内会话编号；字体生成失败显示标题不可用。位图本身可被识读，包含标题信息，仅经已有 USB/可信 WSS 发给用户设备。
 
-任务页为 428×142 横屏。「橘子」主题单独显示一项任务，多项任务从上到下排列。任务与快照同时生效并共用有效期。无活动任务时显示“暂无活动任务”，来源失效时清空列表并显示“无任务”。断开监控后设备保留所选页面。配对页优先显示。
+任务页为 428×142 横屏。黑底橘猫界面为单任务显示大字标题，多项任务从上到下排列。任务与快照同时生效并共用有效期。无活动任务时显示“暂无活动任务”，来源失效时清空列表并显示“无任务”。断开监控后设备保留所选页面。配对页优先显示。
 
 ### 会话状态
 
@@ -129,9 +129,12 @@ PCB_1 协议上限为 JSON 4096 字节、16 条会话、深度 8。每轮接收 
 
 ### 命令行桥接
 
+日常使用无需单独运行桥接脚本。桌面端和脚本不能同时占用同一串口。
+
 CLI 默认只传 `unknown`。使用实际状态需指定有效期、宿主绑定和 `--monitor-lights`。以下示例会占用串口并控制实体灯光。请先退出桌面端、核对端口和绑定文件，确认灯光可安全开启，在仓库根目录执行。
 
 ```powershell
+New-Item -ItemType Directory -Force tmp | Out-Null
 python Tools/DeviceBridge/bridge.py --port <实际串口> --max-json-bytes 4096 --max-sessions 16 --interval-seconds 1 --timeout-seconds 2 --retries 1 --duration-seconds 60 --max-age-seconds 30 --process-bindings <本机绑定文件> --monitor-lights --stop-file tmp/codex-bridge.stop --report tmp/codex-bridge-report.json
 ```
 

@@ -1,16 +1,25 @@
 # Omi Windows 控制中心
 
-**Windows 1.0.2 · PCB_1**　[快速开始](QUICK_START.md) · [源码构建](#源码结构与构建)
+**Windows x64 · 1.0.2**　[快速开始](QUICK_START.md) · [本版说明](RELEASE_NOTES_V1.0.2.md) · [源码构建](#源码结构与构建)
 
-在 Windows x64 上完整解压便携包，保留 `omi-device/` 目录，运行 `Omi.exe`。在“设备概览”连接 Omi、查看当前灯效，或开启 Codex 监控。
-
-监控开启后，右侧显示活动会话标题、状态和最近更新时间，侧栏显示可用的每周额度。标题取自本机 Codex 会话索引，仅在界面中使用，设备沿用任务卡片位图。“连接诊断”显示本次连接的往返时间、状态同步及其他应答统计。
+控制中心通过 USB 或已配对的局域网连接 Omi。灯光可以单独使用。要把 Codex 任务送到设备，还需要本机运行的 Codex 和已经确认的监控组件。
 
 ## 使用与连接
 
-**PCB_1 固件**　`omi` 是正式版，`omi-debug` 是开发诊断版。两者均支持 USB、Wi-Fi、灯光回读、Codex 周额度和Function 键配对。诊断版额外输出传感器与内存日志。两版均可联网校时。长按 Power 开机，短按 Function 切页。USB 或 Wi-Fi 连接后，“设备概览”中的“固件版本”显示设备报告的固件名称和版本号。
+- **已有便携包**　完整解压后运行 `Omi.exe`，保留相邻的 `omi-device/`。在“设备概览”选择 USB 串口，点击“连接设备”。连接后可核对固件名称和版本，点击“设备信息”查看回读详情。
+- **准备无线连接**　先[让设备接入路由器](QUICK_START.md#首次配网)，再按[无线配对步骤](QUICK_START.md#无线连接与重新配对)授权电脑。配对页打开时会断开旧无线连接。短按 Function 可取消。
+- **只体验界面**　在便携包的 `Omi` 文件夹中运行 `./Omi.exe --demo`。演示模式使用模拟设备，安装监控组件和实机验证请切回正常模式。
 
-首次无线配对时，电脑与 Omi 需要在可互通的局域网。电脑可用网线。断开桌面端已有连接，长按 Function 约 3 秒，在“无线配对”页填写屏幕 IP、检测状态并输入六位码。配对成功后选择已保存设备并点击“无线连接”。短按取消，5 分钟过期或 5 次尝试后需重新长按。
+### 页面导航
+
+| 页面 | 常用操作 |
+| --- | --- |
+| 设备概览 | 连接设备，选择本地灯光或 Codex 监控，查看设备输出、活动会话和通信往返时间 |
+| 灯光与灯效 | 选择灯效、颜色和亮度，预览后应用 |
+| 监控灯效 | 编辑五种状态的灯光规则并保存到设备 |
+| 无线配对 | 配对、验证连接、更新设备地址或移除本机记录 |
+| 连接诊断 | 分别检查设备连接、监控组件、Hook 事件、任务来源和通信统计 |
+| 设置 | 调整主题、窗口行为、Codex 接入和状态来源 |
 
 ### 连接与配对管理
 
@@ -23,7 +32,7 @@
 
 ### 灯光与设备输出
 
-- 在“设备概览”中拖动滑杆预览亮度，松手时自动调光。0% 熄灯，调高即可点亮。亮度稳定约 1 秒后，设备保存设置。选择新灯效后，点击“应用灯光”切换灯效。灯光开关直接开关设备灯光，打开时应用当前设置。设备示意图使用电脑时间，点击“设备信息”可查看回读详情。
+- 在“设备概览”中拖动滑杆预览亮度，松手时自动调光。0% 熄灯，调高即可点亮。亮度稳定约 1 秒后，设备保存设置。选择新灯效后，点击“应用灯光”切换灯效。灯光开关直接开关设备灯光，打开时应用当前设置。黑底橘猫模型使用电脑时间，点击“设备信息”可查看回读详情。
 - **本地灯光**支持常亮、彩虹、呼吸、往返跑马、中心扩散和关闭。彩虹自动变色，切回单色灯效时恢复手选颜色。监控期间由任务状态控制灯效。
 - **编辑预览**模拟 15 颗灯的效果。切页保留草稿，点击应用后发送至设备。命令确认表示设备已接收设置。
 - **当前灯效**在概览和灯光与灯效页约每秒刷新，显示控制来源、灯效、基础颜色、有效亮度、保护倒计时或关灯原因。数据来自固件，实际发光和温度需观察实物。
@@ -37,7 +46,7 @@
 
 ## 首次监控配置
 
-首页提供三步向导。在“设置”中的“Codex 接入”可以随时检测、修复或卸载监控组件。
+首页提供三步向导，也可以在“设置”→“Codex 接入”中检查监控状态。安装、修复或卸载组件前请先断开设备。
 
 1. 先断开设备连接并退出演示模式，核对运行中的 Codex 程序，或手动选择桌面/CLI 的 `Codex.exe`，安装采集组件。
 2. 在 Codex 中审查并信任 Omi Hook；定义变化后按 Codex 提示重新审查。安装不自动授予信任。
@@ -45,7 +54,7 @@
 
 采集器独立安装在 `%LOCALAPPDATA%/Omi/monitor-runtime/<安装ID>/`。安装程序备份并合并用户级 Hook，保留其他工具的配置。`CODEX_HOME` 默认使用 `~/.codex`。
 
-启动时，Omi 检查所选 Codex 程序的路径。同一安装位置只有一个可识别的新版本时，程序会在校验通过后更新路径。若出现信任提示，请审查 Hook，并在执行一次普通操作后重新检测。详见[监控诊断](https://github.com/ZoeGet/Omi/blob/main/Tools/CodexMonitor/README.md#监控诊断)。
+启动时，Omi 检查所选 Codex 程序的路径。同一安装位置只有一个可识别的新版本时，程序会在校验通过后更新路径。若出现琥珀色的“Codex 监控需要确认”，点击“查看监控设置”，按提示在 Codex 中审查 Hook，执行一次普通工具操作后点击“重新检查”。详见[监控诊断](https://github.com/ZoeGet/Omi/blob/main/Tools/CodexMonitor/README.md#监控诊断)。
 
 ## 监控状态与灯效
 
@@ -56,8 +65,12 @@
 - 默认运行红、等待操作黄、完成/空闲绿；来源异常/无事件及会话离线默认绿，协议仍分别保留 unknown、idle、offline，不伪造完成。
 - 当前任务有待选问题时，即使 Codex 仍在工作，任务卡和灯效也优先显示“等待操作”。收到对应回复后，若当前任务还有问题则继续等待。新任务接替后，旧问题仅保留记录。同步输入、权限审批和其他聊天的等待仍优先。
 - 监控灯效页可分别修改五种状态的颜色、动效、亮度。设备全局 NVS `omi-monitor/profiles` 保存完整版本，USB/WSS 共用；ACK 确认后提示成功，重启加载后下一次监控沿用。保存不启动监控，也不改变开机灯光。
-- 有效 USB 监控优先于无线监控。监控断联或租约到期后关灯。
+- 有效 USB 监控优先。USB 释放后仍有效的无线监控可接续，所有监控来源断联或超时后关灯。
 - 当前监控视图最多 16 条会话，详见[会话容量](https://github.com/ZoeGet/Omi/blob/main/Tools/CodexMonitor/README.md#会话容量)。
+
+## 版本与升级
+
+桌面版本取自 `package.json`、Cargo 和 Tauri 的版本配置。本文对应 1.0.2 源码。仓库中的 1.1.0-rc.1 说明保留作历史候选版记录。历史发行附件可能使用不同的界面或数据目录。升级前请从托盘退出旧版，保留旧目录并备份 `%LOCALAPPDATA%/Omi/`。从旧名称 `OmiPet` 迁移时，请按[本地数据与隐私](QUICK_START.md#本地数据与隐私)中的步骤处理。升级软件不会写入设备固件。
 
 ## 源码结构与构建
 
@@ -65,17 +78,21 @@
 
 Rust 只启动固定相邻路径 `omi-device/omi-device.exe` 并串行转发 JSON；请求与管道读写不阻塞界面。隐藏窗口保留后台，真正退出统一释放设备。原生命令仅接受主窗口调用；原生对话框只用于选择文件/目录，不开放任意程序执行或远程网络接口。
 
-桌面端的设备控制分为三部分。
+### 代码入口
 
 - `src/backend.ts` 与后台通信，`src/deviceEvents.ts` 处理连接状态、指令回执和设备回读。
-- `src/lighting.ts` 统一换算亮度和颜色，`src/useLocalLight.ts` 分别管理本次连接的灯光草稿和松手后发送的亮度。
-- `backend.py` 分发命令，`worker.py` 负责连接和重试，`controller.py` 管理设备会话。USB 和 Wi-Fi 共用 `DeviceBridge/host_session.py`。配对、验证和设备查找由 `pairing_task.py` 在独立线程中执行。
+- `src/lighting.ts` 统一换算亮度和颜色，`src/useLocalLight.ts` 管理本次连接的灯光草稿和松手后发送的亮度。
+- `backend.py` 分发命令，`worker.py` 负责连接和重试，`controller.py` 管理设备会话。USB 和 Wi-Fi 共用 `Tools/DeviceBridge/host_session.py`。配对、验证和设备查找由 `pairing_task.py` 在独立线程中执行。
 
 `monitor_setup.py` 管安装，冻结后台 `--collect-hook` 调用 `bound_collector.collect_hook`，共享原生命周期与宿主关联逻辑。仅保存状态/关联元数据，不保存对话、工具参数或回复；设备传输使用连接内别名；支持任务屏的设备还接收本机标题索引生成的文字位图，不传正文。
 
+### 构建 Windows 便携包
+
 构建需要 Windows x64、Git、Node.js 24.12.0 或更高版本、Rust MSVC、Microsoft C++ Build Tools（使用 C++ 的桌面开发与 Windows SDK）、WebView2、Python 3.10+、CMake 和 Ninja。`node`、`npm`、`cargo`、`python`、`cmake`、`ninja` 需要在 PATH；Python 应使用 x64 解释器。从 Git 克隆仓库并保留 `.git`，打包时用它记录源码提交；请使用带 Git 元数据的工作目录。依赖版本由 npm/Cargo 锁文件、原生构建版本检查和 `requirements-build.txt` 管理。
 
-Windows 配对组件需要单独准备 **Mbed TLS 2.28.7 完整源码**，目录中应包含 `CMakeLists.txt`、`include`、`library` 和 `LICENSE`。单独构建 DLL 时给下方 Python 命令加上 `--source <源码目录>`，打包时给 PowerShell 命令加上 `-MbedTlsSource <源码目录>`。若本机已有 `.platformio/packages/framework-espidf/components/mbedtls/mbedtls`，可直接使用这个默认路径。
+Windows 配对组件需要单独准备 **Mbed TLS 2.28.7 完整源码**，目录中应包含 `CMakeLists.txt`、`include`、`library` 和 `LICENSE`。单独构建 DLL 时给下方 Python 命令加上 `--source <源码目录>`，打包时给 PowerShell 命令加上 `-MbedTlsSource <源码目录>`。默认路径为用户目录下的 `.platformio/packages/framework-espidf/components/mbedtls/mbedtls`。仅编译 Arduino 固件不一定会安装这份源码。
+
+以下命令从仓库根目录开始，假定已准备好默认路径的 Mbed TLS。若使用其他位置，请在构建 DLL 和打包两步中分别指定源码目录。
 
 ```powershell
 cd Tools/Desktop
@@ -90,7 +107,7 @@ npm run build
 ./build_windows.ps1 -Python python
 ```
 
-前端测试放在 `tests/frontend/`，用 `npm test` 运行。后端测试放在 `tests/backend/`，用 `python -m unittest discover -s tests` 运行。同目录的 `verify_*.py` 用于手动连接 USB 设备验证，自动测试不会运行这些脚本。验证打包后的后台程序时使用 `verify_packaged_usb.py`。
+前端测试放在 `tests/frontend/`，用 `npm test` 运行。后端测试放在 `tests/backend/`，用 `python -m unittest discover -s tests` 运行。同目录的 `verify_*.py` 用于手动连接 USB 设备验证，自动测试不会运行这些脚本。验证打包后的后台程序时使用 `tests/backend/verify_packaged_usb.py`。
 
 打包默认输出到 `release/<版本>/`，包括 `Omi/` 和 `Omi-Windows-<版本>.zip`。再次打包同一版本时，用 `-OutputRoot` 指向新的目录，保留原包。脚本核对 npm、Cargo 和 Tauri 版本并输出 ZIP 的 SHA256。单独复制内部程序不能运行。浏览器预览 `npm run dev` 仅监听本机，不能操作设备。运行 `Omi.exe --demo` 可使用模拟设备。Tauri 开发模式需先把 `build/helper/omi-device/` 复制至 `src-tauri/target/debug/`。
 

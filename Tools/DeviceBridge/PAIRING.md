@@ -2,11 +2,11 @@
 
 ## PCB_1 的 Function 键
 
-PCB_1 的 `omi` 和 `omi-debug` 都能用 Function 配对。Omi 先连 Wi-Fi，电脑可通过网线接入同一局域网。
+PCB_1 的 `omi` 和 `omi-debug` 都能用 Function 配对。先完成[设备配网](../Desktop/QUICK_START.md#首次配网)，电脑可通过网线接入同一局域网。配网页使用热点地址，控制中心使用设备接入路由器后在配对页显示的 IP。
 
 1. 在桌面端断开当前连接，长按 Function 约 3 秒。核对屏幕 IP 和倒计时，短按可取消。
 2. 在“无线配对”页检测地址，按提示输入本次六位码。配对窗口有效 5 分钟，最多尝试 5 次。普通重启不会自动展示配对码。
-3. 已绑定设备换电脑时，先确认重新配对的影响。新绑定提交成功后旧凭据失效。仅更换网络时先用“重新查找设备”。
+3. 已绑定设备换电脑时，先确认重新配对的影响。新绑定提交成功后旧凭据失效。仅更换网络时先用“重新查找”。
 4. “从本机移除”只清理这台电脑上的记录和对应自动连接偏好。设备侧仍保留原绑定和 Wi-Fi 设置。
 
 完整操作见[使用说明](../Desktop/QUICK_START.md#无线连接与重新配对)。打开配对页会断开当前无线连接。配对期间，设备暂停使用已有密钥建立日常连接。取消或超时后可以使用原绑定重新连接。
@@ -37,11 +37,12 @@ USB 和无线连接独立保活。USB 活动监控优先，无线可在 USB 释�
 
 ## 构建与检查
 
-原生构建需要 CMake、Ninja 和 Microsoft C++ Build Tools，默认读取 PlatformIO 安装的 Mbed TLS 2.28.7 源；可通过 `--source` 指定同版本来源。配套固件可按[固件环境表](../../Firmware/README.md#选择固件与烧录)选择构建。请妥善保管配对码、私钥、凭据、Flash 备份和设备日志。
+在仓库根目录运行下列命令。请先按[桌面构建说明](../Desktop/README.md#源码结构与构建)准备 Python 环境、CMake、Ninja、Microsoft C++ Build Tools 和 Mbed TLS 2.28.7 完整源码。原生构建默认读取 PlatformIO 的 ESP-IDF 源码目录，也可向 `build_windows.py` 传入 `--source` 指定同版本源码。最后一条命令另需 WSL，请先替换尖括号内的路径与发行版名称。配套固件可按[固件环境表](../../Firmware/README.md#选择固件与烧录)选择构建。请妥善保管配对码、私钥、凭据、Flash 备份和设备日志。
 
 ```powershell
-python -m unittest discover -s Tools/DeviceBridge/tests -p 'test_pairing*.py'
 python Tools/DeviceBridge/native/build_windows.py
+python -m unittest discover -s Tools/DeviceBridge/tests -p 'test_pairing*.py'
 python -m unittest discover -s Tools/DeviceBridge/tests -p 'test_wireless_pairing.py'
+New-Item -ItemType Directory -Force tmp | Out-Null
 python Tools/DeviceBridge/tests/run_pairing_crypto_probe.py --mbedtls-dir <本机MbedTLS源码目录> --wsl-distro <已安装发行版> --report tmp/pairing-probe.json
 ```

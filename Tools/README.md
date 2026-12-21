@@ -1,4 +1,4 @@
-# Windows 上位机工具
+# Omi 桌面端与配套工具
 
 [Windows 控制中心](Desktop/QUICK_START.md)通过 USB 或局域网连接 Omi，提供灯光控制、无线配对、Codex 任务监控和周额度显示。
 
@@ -8,6 +8,13 @@
 | [CodexMonitor](CodexMonitor/README.md) | Hook 采集、宿主关联、任务状态与前台待选问题判断 | 不依赖界面或设备传输 |
 | [DeviceBridge](DeviceBridge/README.md) | USB/WSS、配对、能力协商、任务卡和设备会话 | 读取 CodexMonitor 状态 |
 | [Repository](../CONTRIBUTING.md#每批执行) | 源码发布检查 | 开发时运行 |
+
+## 选择入口
+
+- 想连接实物或体验演示模式，请先看[快速开始](Desktop/QUICK_START.md)。
+- 要排查“电脑已连接，任务页却没更新”，请按[监控诊断](CodexMonitor/README.md#监控诊断)分别检查 Hook、宿主进程和任务数据。
+- 要开发其他客户端，请从[握手与确认](DeviceBridge/README.md#握手与确认--handshake-and-acknowledgements)及[无线配对](DeviceBridge/PAIRING.md)开始。
+- 要检查提交内容，请从仓库根目录运行[公开文件检查](Repository/README.md)。
 
 ## 桌面应用
 
