@@ -68,7 +68,8 @@ void showEnvironment(bool logReading) {
   const bool valid = reading.valid && !reading.stale;
   UI::setEnvironment(reading.temperatureC, reading.humidityPercent, valid);
   if (!logReading || !valid) return;
-  Serial.printf("[AHT20] offsets=enclosure t_c=%.2f rh_pct=%.2f raw_t=%lu raw_rh=%lu\n",
+  Serial.printf("[AHT20] offsets=%s t_c=%.2f rh_pct=%.2f raw_t=%lu raw_rh=%lu\n",
+                OMI_AHT20_NO_OFFSETS ? "none" : (OMI_AHT20_ENCLOSURE ? "enclosure" : "fixed"),
                 double(reading.temperatureC), double(reading.humidityPercent),
                 static_cast<unsigned long>(reading.rawTemperature), static_cast<unsigned long>(reading.rawHumidity));
 #if OMI_DIAGNOSTICS

@@ -17,8 +17,11 @@
 #ifndef OMI_AHT20_ENCLOSURE
 #define OMI_AHT20_ENCLOSURE 0
 #endif
-#if OMI_AHT20_ENCLOSURE && OMI_AHT20_NO_OFFSETS
-#error "Choose either enclosure compensation or raw readings"
+#ifndef OMI_AHT20_FIXED
+#define OMI_AHT20_FIXED 0
+#endif
+#if OMI_AHT20_ENCLOSURE + OMI_AHT20_NO_OFFSETS + OMI_AHT20_FIXED > 1
+#error "Choose only one AHT20 compensation mode"
 #endif
 
 namespace Omi { namespace AHT20 {
@@ -31,6 +34,10 @@ constexpr uint8_t kAht20SclPin = 38;  //  AHT20 I2C SCL 引脚 / AHT20 I2C SCL p
 #if OMI_AHT20_ENCLOSURE
 //  当前装壳样机的稳态温差，湿度按温差换算 / Steady-state offset of this enclosure, with humidity derived from the temperature change
 constexpr float kTemperatureCalibrationOffsetC = -7.0F;
+#elif OMI_AHT20_FIXED
+//  贴面板合盖后电池供电实测，湿度按百分点修正 / Battery measurements with panel and covers fitted, humidity in percentage points
+constexpr float kTemperatureCalibrationOffsetC = -8.8F;
+constexpr float kHumidityCalibrationOffsetPercent = 6.8F;
 #elif OMI_AHT20_NO_OFFSETS
 //  保留传感器内部校准和标准换算，取消整机偏移 / Keep factory calibration and unit conversion without device offsets
 constexpr float kTemperatureCalibrationOffsetC = 0.0F;

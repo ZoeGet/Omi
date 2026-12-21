@@ -47,6 +47,7 @@
 ### 离开电脑也能用
 
 - **黑底橘猫仪表盘**显示时间、日期、星期、温度和相对湿度。设备通过 Wi-Fi 联网校时，未同步时显示 `--:--`。温湿度由 AHT20 采集，采用[装壳补偿](Firmware/README.md#温湿度补偿说明--sensor-compensation)。
+  - 温度不准时，可在 [aht20.h](Firmware/include/drivers/aht20.h#L34) 中调整对应版本的 `kTemperatureCalibrationOffsetC`。请先看[校准步骤与版本选择](Firmware/README.md#温湿度补偿说明--sensor-compensation)，修改后重新编译并烧录。
 - **电量和供电**在两页都能看到。百分比是估算值，闪电表示检测到外接电源，不能据此判断是否充满。
 - **开机灯光**为 50% 亮度的彩虹。设备另存上次应用的本地偏好，关灯和重新开机都不会覆盖它。日常固件 `omi` 支持持续点亮，诊断版 `omi-debug` 在首次亮灯 10 分钟后自动关灯。
 

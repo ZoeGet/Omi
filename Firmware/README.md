@@ -141,6 +141,22 @@ pio device monitor -p <实际串口> -b 115200
 
 AHT20 每 5 秒采样一次。读取或 CRC 校验失败时，固件保留最近有效值并标记过期。传感器靠近板上热源，装壳运行时读数可能偏暖，相对湿度随之偏低。
 
+### 温度不准时怎么调
+
+将 Omi 和参考温湿度计并排放置，保持日常供电和灯效，等读数稳定后比较多组数据。在 [aht20.h](include/drivers/aht20.h#L34) 中搜索 `kTemperatureCalibrationOffsetC`，按[编译环境](platformio.ini)选择对应分支。
+
+| 编译环境 | 代码分支 | 温度和湿度处理 |
+|---|---|---|
+| 默认 `omi`、`omi-debug` | `OMI_AHT20_ENCLOSURE` | 温度 −7.0°C，调整温度也会改变湿度 |
+| 测试版 `omi-fixed` | `OMI_AHT20_FIXED` | 温度 −8.8°C，湿度独立加 6.8 个百分点，串口显示 `offsets=fixed` |
+| 对照版 `omi-raw` | `OMI_AHT20_NO_OFFSETS` | 无整机补偿，串口显示 `offsets=none` |
+
+**新温度补偿值 = 当前补偿值 + 参考温度 − 屏幕温度**。显示偏高就减小补偿值，偏低就增大。例如使用 `omi-fixed` 时，若显示比参考高 0.5°C，将 `-8.8F` 改成 `-9.3F`。湿度可单独调整同一分支的 `kHumidityCalibrationOffsetPercent`。这组固定值仅依据一台装壳样机在电池供电、低湿度下的两次对照估算，其他环境需复测。
+
+从仓库根目录运行 `pio run -d Firmware -e omi-fixed`，再烧录对应版本的应用镜像。若修改的是默认版，请将环境名换为 `omi`。只修改源码不会改变设备读数。
+
+### 默认版和诊断版的换算方式
+
 `omi` 和 `omi-debug` 均使用装壳补偿。诊断版可在串口对照同一帧的补偿前后读数。
 
 每次有效测量都从传感器温度减去 `7 °C`。假定机内外水汽分压相近，按 [Magnus 公式](https://www.weather.gov/media/epz/mesonet/CWOP-WMO8.pdf#page=119) 用传感器温度与估算室温的饱和水汽压比折算相对湿度，结果限于 0–100 %RH，不叠加固定湿度偏移。例如 31.91 °C、19.38 %RH 约对应 24.91 °C、29.11 %RH。串口 `[AHT20] offsets=enclosure` 的 `t_c`、`rh_pct` 为补偿后结果，`raw_t`、`raw_rh` 保留原始码值。

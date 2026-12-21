@@ -74,6 +74,9 @@ void checkReading(const Aht20Measurement& m) {
 #if OMI_AHT20_ENCLOSURE
   assert(std::fabs(m.temperatureC - 18.0F) < 0.001F);
   assert(std::fabs(m.humidityPercent - 76.73287F) < 0.001F);
+#elif OMI_AHT20_FIXED
+  assert(std::fabs(m.temperatureC - 16.2F) < 0.001F);
+  assert(std::fabs(m.humidityPercent - 56.8F) < 0.001F);
 #else
   assert(std::fabs(m.temperatureC - (OMI_AHT20_NO_OFFSETS ? 25.0F : 21.0F)) < 0.001F);
   assert(std::fabs(m.humidityPercent - (OMI_AHT20_NO_OFFSETS ? 50.0F : 59.0F)) < 0.001F);
@@ -105,6 +108,8 @@ int main() {
   assert(recovering.lastError() == Aht20Error::None);
 #if OMI_AHT20_ENCLOSURE
   std::puts("PASS recovered_enclosure_18C_76_73RH");
+#elif OMI_AHT20_FIXED
+  std::puts("PASS recovered_fixed_16_2C_56_8RH");
 #else
   std::puts(OMI_AHT20_NO_OFFSETS ? "PASS recovered_no_offsets_25C_50RH" : "PASS recovered_offsets_21C_59RH");
 #endif
@@ -217,11 +222,12 @@ class Aht20Tests(unittest.TestCase):
             for name in ("Arduino.h", "Wire.h"):
                 (folder / name).write_text('#include "fake.h"\n', encoding="utf-8")
             (folder / "main.cpp").write_text(MAIN, encoding="utf-8")
-            for enabled, mode in ((a, m) for a in (0, 1) for m in ("default", "raw", "enclosure", "debug")):
+            for enabled, mode in ((a, m) for a in (0, 1) for m in ("default", "raw", "fixed", "enclosure", "debug")):
                 with self.subTest(async_enabled=enabled, mode=mode):
                     subprocess.run(prefix + ["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", f"-DOMI_AHT20_ASYNC={enabled}",
                         f"-DOMI_AHT20_NO_OFFSETS={int(mode == 'raw')}",
+                        f"-DOMI_AHT20_FIXED={int(mode == 'fixed')}",
                         f"-DOMI_AHT20_ENCLOSURE={int(mode in ('enclosure', 'debug'))}",
                         f"-DOMI_DIAGNOSTICS={int(mode == 'debug')}",
                         "-I" + native(folder), "-I" + native(ROOT / "Firmware/include"),
